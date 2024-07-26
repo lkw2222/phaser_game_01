@@ -25,7 +25,7 @@ export function mouseRightButtonClicked(scene, delayMs) {
     scene.time.addEvent({
         delay: delayMs,
         callback: () => {
-            scene.m_leftClick = true;
+            scene.m_rightClick = true;
         },
         loop: false,
     });

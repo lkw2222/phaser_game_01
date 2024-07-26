@@ -5,6 +5,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
+        scene.m_tankIdle.play();
 
         this.setDepth(50);
         this.setOrigin(0.5, 0.5);
@@ -83,11 +84,13 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         if(this.m_currentSpeed === 0) {
             if(this.m_isMove) {
                 this.play("player_idle_anim");
+                scene.m_tankMove.stop();
             }
             this.m_isMove = false;
         } else {
             if(!this.m_isMove) {
                 this.play("player_move_anim");
+                scene.m_tankMove.play();
             }
             this.m_isMove = true;
         }
