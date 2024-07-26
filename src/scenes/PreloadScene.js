@@ -1,0 +1,81 @@
+import { Scene } from 'phaser';
+
+/**
+ * 자원을 미리 불러오는 씬
+ */
+export class PreloadScene extends Scene {
+    constructor () {
+        super("PreloadScene")
+    }
+
+    preload () {
+        this.load.setPath('assets');
+
+        // private
+        this.load.spritesheet("private", "spritesheets/mob1.png", {
+            frameWidth: 28,
+            frameHeight: 28,
+        });
+
+        // player
+        this.load.spritesheet("player", "spritesheets/body.png", {
+            frameWidth: 40,
+            frameHeight: 54,
+        });
+        this.load.spritesheet("turret", "spritesheets/turett.png", {
+            frameWidth: 29,
+            frameHeight: 41,
+        });
+
+        // bullet
+        this.load.spritesheet("bullet", "spritesheets/bullet.png", {
+            frameWidth: 16,
+            frameHeight: 16,
+        });
+
+        /**
+         * 효과음
+         */
+        this.load.audio("pistol_shot", "sounds/effect/pistol_shot.mp3");
+        this.load.audio("meat_hit", "sounds/effect/meat_hit.mp3");
+    }
+
+    create () {
+        this.add.text(20, 20, "Loading game...");
+        this.scene.start("PlayingScene");
+
+        /**
+         * 애니메이션
+         */
+        this.anims.create({
+            key: "private_anim",
+            frames: this.anims.generateFrameNumbers("private"),
+            frameRate: 12,
+            repeat: -1,
+        });
+
+        //플레이어
+        this.anims.create({
+            key: "player_move_anim",
+            frames: this.anims.generateFrameNumbers("player"),
+            frameRate: 12,
+            repeat: -1,
+        });
+        this.anims.create({
+            key: "player_idle_anim",
+            frames: this.anims.generateFrameNumbers("player", {
+                start: 0,
+                end: 0,
+            }),
+            frameRate: 1,
+            repeat: 0,
+        });
+
+        this.anims.create({
+            key: "bullet_anim",
+            frames: this.anims.generateFrameNumbers("bullet"),
+            frameRate: 12,
+            repeat: -1,
+        });
+    }
+}
