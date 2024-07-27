@@ -32,14 +32,18 @@ export class PreloadScene extends Scene {
             frameWidth: 16,
             frameHeight: 16,
         });
+        this.load.spritesheet("gun_bullet", "spritesheets/gun_bullet.png", {
+            frameWidth: 1,
+            frameHeight: 40,
+        });
 
         /**
          * 효과음
          */
-        this.load.audio("pistol_shot", "sounds/effect/pistol_shot.mp3");
         this.load.audio("meat_hit", "sounds/effect/meat_hit.mp3");
         this.load.audio("tank_idle", "sounds/effect/tank_idle.mp3");
         this.load.audio("tank_move", "sounds/effect/tank_move.mp3");
+        this.load.audio("artillery_shot", "sounds/effect/artillery_shot.mp3");
         this.load.audio("machinegun_shot", "sounds/effect/machinegun.mp3");
     }
 
@@ -79,6 +83,16 @@ export class PreloadScene extends Scene {
             frames: this.anims.generateFrameNumbers("bullet"),
             frameRate: 12,
             repeat: -1,
+        });
+
+        this.anims.create({
+            key: "gun_bullet_anim",
+            frames: this.anims.generateFrameNumbers("gun_bullet", {
+                start: 0,
+                end: 0,
+            }),
+            frameRate: 1,
+            repeat: 0,
         });
     }
 }

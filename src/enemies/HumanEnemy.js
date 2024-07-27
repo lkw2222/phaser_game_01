@@ -13,8 +13,11 @@ const HUMAN_ENEMY_DATA = {
 export default class HumanEnemy extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, name) {
         super(scene, Math.random() * Config.width, 50, HUMAN_ENEMY_DATA[name].texture);
+
         scene.add.existing(this);
         scene.physics.add.existing(this);
+
+        this.m_meatHit = scene.sound.add("meat_hit");
 
         this.play(HUMAN_ENEMY_DATA[name].anim);
         this.setDepth(10);
@@ -53,7 +56,7 @@ export default class HumanEnemy extends Phaser.Physics.Arcade.Sprite {
     hit(bullet) {
         if (!this.m_canHit) return;
 
-        this.scene.m_meatHit.play();
+        this.m_meatHit.play();
         this.m_hp -= bullet.m_dmg;
     }
 

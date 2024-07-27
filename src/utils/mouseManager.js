@@ -4,12 +4,12 @@
  * @param scene 씬
  * @param delayMs 딜레이
  */
-export function mouseLeftButtonClicked(scene, delayMs) {
-    scene.m_leftClick = false;
+export function mouseLeftButtonClicked(scene, sprite, delayMs) {
+    sprite.m_leftClick = false;
     scene.time.addEvent({
         delay: delayMs,
         callback: () => {
-            scene.m_leftClick = true;
+            sprite.m_leftClick = true;
         },
         loop: false,
     });
@@ -20,12 +20,12 @@ export function mouseLeftButtonClicked(scene, delayMs) {
  * @param scene 씬
  * @param delayMs 딜레이
  */
-export function mouseRightButtonClicked(scene, delayMs) {
-    scene.m_rightClick = false;
+export function mouseRightButtonClicked(scene, sprite, delayMs) {
+    sprite.m_rightClick = false;
     scene.time.addEvent({
         delay: delayMs,
         callback: () => {
-            scene.m_rightClick = true;
+            sprite.m_rightClick = true;
         },
         loop: false,
     });
