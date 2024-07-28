@@ -37,6 +37,12 @@ export class PreloadScene extends Scene {
             frameHeight: 40,
         });
 
+        // spark
+        this.load.spritesheet("small_spark", "spritesheets/small_spark.png", {
+            frameWidth: 15,
+            frameHeight: 15,
+        });
+
         /**
          * 효과음
          */
@@ -92,6 +98,14 @@ export class PreloadScene extends Scene {
                 end: 0,
             }),
             frameRate: 1,
+            repeat: 0,
+        });
+
+        this.anims.create({
+            key: "small_spark_anim",
+            frames: this.anims.generateFrameNumbers("small_spark"),
+            hideOnComplete: true,
+            frameRate: 20,
             repeat: 0,
         });
     }

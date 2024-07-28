@@ -71,7 +71,7 @@ export class PlayingScene extends Scene {
             this.m_bullets,
             this.m_enemies,
             (bullet, enemy) => {
-                bullet.hit();
+                bullet.hit(enemy);
                 enemy.hit(bullet);
             },
             null,

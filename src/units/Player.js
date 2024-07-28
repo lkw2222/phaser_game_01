@@ -167,10 +167,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
             });
 
             mouseRightButtonClicked(scene, this, this.m_rightDelay);
-        }
-
-        //왼쪽 클릭
-        if(pointer.leftButtonDown()) {
+        } else if(pointer.leftButtonDown()) {
             if(!this.m_leftClick) return ;
 
             this.mainFire();

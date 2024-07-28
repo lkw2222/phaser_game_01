@@ -1,3 +1,5 @@
+import SmallSpark from "./SmallSpark";
+
 export default class GunBullet extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, sprite, pointer) {
         super(scene, sprite.x, sprite.y, "gun_bullet");
@@ -25,7 +27,8 @@ export default class GunBullet extends Phaser.Physics.Arcade.Sprite {
         this.body.onWorldBounds=true;
     }
 
-    hit() {
+    hit(hitTarget) {
+        new SmallSpark(hitTarget);
         this.destroy();
     }
 }
