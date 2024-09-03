@@ -1,3 +1,4 @@
+import BigSpark from "./BigSpark";
 
 export default class Bullet extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, sprite, pointer) {
@@ -26,7 +27,20 @@ export default class Bullet extends Phaser.Physics.Arcade.Sprite {
         this.body.onWorldBounds=true;
     }
 
-    hit() {
+    hit(hitTarget) {
+
+        this.physics.add.overlap(
+            this.m_bullets,
+            this.m_enemies,
+            (bullet, enemy) => {
+                bullet.hit(enemy);
+                enemy.hit(bullet);
+            },
+            null,
+            this
+        );
+
+        new BigSpark(hitTarget);
         this.destroy();
     }
 }

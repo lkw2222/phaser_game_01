@@ -43,6 +43,12 @@ export class PreloadScene extends Scene {
             frameHeight: 15,
         });
 
+        // explosions
+        this.load.spritesheet("explosions", "spritesheets/explosions.png", {
+            frameWidth: 32,
+            frameHeight: 32,
+        });
+
         /**
          * 효과음
          */
@@ -103,10 +109,25 @@ export class PreloadScene extends Scene {
 
         this.anims.create({
             key: "small_spark_anim",
-            frames: this.anims.generateFrameNumbers("small_spark"),
+            frames: this.anims.generateFrameNumbers("explosions", {
+                start: 237,
+                end: 240,
+            }),
             hideOnComplete: true,
             frameRate: 20,
             repeat: 0,
         });
+
+        this.anims.create({
+            key: "big_spark_anim",
+            frames: this.anims.generateFrameNumbers("explosions", {
+                start: 257,
+                end: 260,
+            }),
+            hideOnComplete: true,
+            frameRate: 20,
+            repeat: 0,
+        });
+
     }
 }
