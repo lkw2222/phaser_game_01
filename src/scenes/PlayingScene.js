@@ -79,6 +79,12 @@ export class PlayingScene extends Scene {
         );
 
         /**
+         * 에임 점선
+         */
+        this.m_aimGraphics = this.add.graphics();
+        this.m_aimGraphics.setDepth(40);
+
+        /**
          * scene 경계 충돌 이벤트
          * @type {boolean}
          */
@@ -90,8 +96,34 @@ export class PlayingScene extends Scene {
     }
 
     update() {
-        //마우스 포인터
         const pointer = this.input.activePointer;
         this.m_turret.rotation = Phaser.Math.Angle.Between(this.m_turret.x, this.m_turret.y, pointer.worldX, pointer.worldY) + Math.PI / 2;
+
+        this._drawAimLine(pointer);
+    }
+
+    _drawAimLine(pointer) {
+        const gfx = this.m_aimGraphics;
+        gfx.clear();
+        gfx.fillStyle(0xffffff, 0.55);
+
+        const ox = this.m_turret.x;
+        const oy = this.m_turret.y;
+        const angle = Phaser.Math.Angle.Between(ox, oy, pointer.worldX, pointer.worldY);
+
+        const startDist = 35;
+        const endDist   = 350;
+        const dotRadius = 1.2;
+        const dotGap    = 10;
+
+        for (let d = startDist; d < endDist; d += dotGap) {
+            const alpha = 0.8 * (1 - (d - startDist) / (endDist - startDist));
+            gfx.fillStyle(0xff3300, alpha);
+            gfx.fillCircle(
+                ox + Math.cos(angle) * d,
+                oy + Math.sin(angle) * d,
+                dotRadius
+            );
+        }
     }
 }

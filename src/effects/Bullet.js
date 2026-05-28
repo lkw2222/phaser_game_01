@@ -14,6 +14,8 @@ export default class Bullet extends Phaser.Physics.Arcade.Sprite {
         this.rotation = Phaser.Math.Angle.Between(this.x, this.y, pointer.worldX, pointer.worldY) + Math.PI / 2;
 
         this.m_dmg = 35;
+        this.m_splashRadius = 80;
+        this.m_splashDmg = 15;
         this.m_speed = 300;
         this.m_type = "bullet";
 
@@ -28,17 +30,14 @@ export default class Bullet extends Phaser.Physics.Arcade.Sprite {
     }
 
     hit(hitTarget) {
-
-        this.physics.add.overlap(
-            this.m_bullets,
-            this.m_enemies,
-            (bullet, enemy) => {
-                bullet.hit(enemy);
-                enemy.hit(bullet);
-            },
-            null,
-            this
-        );
+        const enemies = this.scene.m_enemies.getChildren();
+        for (const enemy of enemies) {
+            if (enemy === hitTarget || !enemy.active) continue;
+            const dist = Phaser.Math.Distance.Between(this.x, this.y, enemy.x, enemy.y);
+            if (dist <= this.m_splashRadius) {
+                enemy.hit(this, this.m_splashDmg);
+            }
+        }
 
         new BigSpark(hitTarget);
         this.destroy();

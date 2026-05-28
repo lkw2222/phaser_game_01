@@ -1,6 +1,7 @@
 import Bullet from "../effects/Bullet";
 import {mouseLeftButtonClicked, mouseRightButtonClicked} from "../utils/mouseManager";
 import GunBullet from "../effects/GunBullet";
+import DamageText from "../effects/DamageText";
 
 export default class Player extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, x, y) {
@@ -10,8 +11,9 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * 사운드 설정
          * @type {Phaser.Sound.NoAudioSound}
          */
-        this.m_artilleryShot = scene.sound.add("artillery_shot");
-        this.m_machinegunShot = scene.sound.add("machinegun_shot");
+        this.m_artilleryShot = scene.sound.add("artillery_shot", {volume: 0.8, detune: -400});
+        this.m_machinegunShot = scene.sound.add("machinegun_shot", {volume: 0.7, detune: 800});
+        this.m_playerHit = scene.sound.add("meat_hit", {volume:0.2, detune: -1200, rate: 2});
         this.m_tankIdle = scene.sound.add("tank_idle");
         this.m_tankIdle.loop = true;
         this.m_tankIdle.volume = 0.3;
@@ -22,6 +24,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
+
+        this.body.setCollideWorldBounds(true);
 
         this.setDepth(50);
         this.setOrigin(0.5, 0.5);
@@ -59,6 +63,16 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_rightWhilePressing = null;
 
         /**
+         * HP 설정
+         */
+        this.m_maxHp = 300;
+        this.m_hp = this.m_maxHp;
+
+        this.m_hpBar = scene.add.graphics();
+        this.m_hpBar.setDepth(60);
+        this._drawHpBar();
+
+        /**
          * Phaser.Scene 에는 update 함수가 있지만
          * Mob은 Phasher.Physics.Arcade.Sprite를 상속한 클래스로 update 함수가 없기 때문에
          * Scene의 update가 실행될 때마다 update 함수가 실행되게 구현해준 부분입니다.
@@ -70,9 +84,35 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
     update() {
         this.move(this.scene);
+        this._drawHpBar();
+    }
+
+    _drawHpBar() {
+        const bar = this.m_hpBar;
+        bar.clear();
+
+        const ratio = Math.max(0, this.m_hp / this.m_maxHp);
+        const barW = 60;
+        const barH = 7;
+        const x = this.x - barW / 2;
+        const y = this.y + 50;
+
+        // 배경
+        bar.fillStyle(0x000000, 0.6);
+        bar.fillRect(x, y, barW, barH);
+
+        // HP 게이지
+        const color = ratio <= 0.3 ? 0xff2222 : 0x44dd44;
+        bar.fillStyle(color, 1);
+        bar.fillRect(x, y, barW * ratio, barH);
     }
 
     move(scene) {
+        const { blocked } = this.body;
+        if (blocked.up || blocked.down || blocked.left || blocked.right) {
+            this.m_currentSpeed = 0;
+        }
+
         this.scene.physics.velocityFromAngle(this.angle-90, this.m_currentSpeed, this.body.velocity);
 
         /**
@@ -152,10 +192,10 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     mouseButtonDown(pointer, scene) {
+        const button = pointer.event.button; // 0: 좌클릭, 2: 우클릭
 
-        //오른족 클릭
-        if (pointer.rightButtonDown()) {
-            if(!this.m_rightClick) return ;
+        if (button === 2) {
+            if(!this.m_rightClick) return;
 
             this.subFire();
             this.m_rightWhilePressing = scene.time.addEvent({
@@ -167,8 +207,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
             });
 
             mouseRightButtonClicked(scene, this, this.m_rightDelay);
-        } else if(pointer.leftButtonDown()) {
-            if(!this.m_leftClick) return ;
+        } else if (button === 0) {
+            if(!this.m_leftClick) return;
 
             this.mainFire();
             this.m_leftWhilePressing = scene.time.addEvent({
@@ -184,18 +224,27 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     mouseButtonUp(pointer) {
-        if(this.m_leftWhilePressing !== null) {
+        const button = pointer.event.button; // 0: 좌클릭, 2: 우클릭
+
+        if (button === 0 && this.m_leftWhilePressing !== null) {
             this.m_leftWhilePressing.remove();
             this.m_leftWhilePressing = null;
         }
 
-        if(this.m_rightWhilePressing !== null) {
+        if (button === 2 && this.m_rightWhilePressing !== null) {
             this.m_rightWhilePressing.remove();
             this.m_rightWhilePressing = null;
         }
     }
 
+    hit(dmg) {
+        this.m_playerHit.play();
+        this.m_hp = Math.max(0, this.m_hp - dmg);
+        new DamageText(this.scene, this.x, this.y - 40, dmg);
+    }
+
     die() {
+        this.m_hpBar.destroy();
         this.destroy();
     }
 }
