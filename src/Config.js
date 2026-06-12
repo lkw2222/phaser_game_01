@@ -8,6 +8,8 @@ const config = {
     type: AUTO,
     width: 1024,
     height: 768,
+    mapWidth: 3072,
+    mapHeight: 3072,
     parent: 'game-container',
     backgroundColor: '#ffffff',
     pixelArt: true,

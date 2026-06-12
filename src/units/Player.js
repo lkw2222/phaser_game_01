@@ -1,7 +1,6 @@
-import Bullet from "../effects/Bullet";
 import {mouseLeftButtonClicked, mouseRightButtonClicked} from "../utils/mouseManager";
-import GunBullet from "../effects/GunBullet";
 import DamageText from "../effects/DamageText";
+import Weapon from "../weapons/Weapon";
 
 export default class Player extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, x, y) {
@@ -11,8 +10,6 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * 사운드 설정
          * @type {Phaser.Sound.NoAudioSound}
          */
-        this.m_artilleryShot = scene.sound.add("artillery_shot", {volume: 0.8, detune: -400});
-        this.m_machinegunShot = scene.sound.add("machinegun_shot", {volume: 0.7, detune: 800});
         this.m_playerHit = scene.sound.add("meat_hit", {volume:0.2, detune: -1200, rate: 2});
         this.m_tankIdle = scene.sound.add("tank_idle");
         this.m_tankIdle.loop = true;
@@ -55,8 +52,15 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * m_leftWhilePressing : 왼쪽 버튼을 누르는 동안 이벤트
          * m_rightWhilePressing : 오른쪽 버튼을 누르는 동안 이벤트
          */
-        this.m_leftDelay = 1500;
-        this.m_rightDelay = 150;
+        /**
+         * 무기 설정
+         * 발사 딜레이는 무기 데이터(fireDelay)를 따른다
+         */
+        this.m_mainWeapon = new Weapon(scene, this, "cannon");
+        this.m_subWeapon  = new Weapon(scene, this, "machinegun");
+
+        this.m_leftDelay = this.m_mainWeapon.m_fireDelay;
+        this.m_rightDelay = this.m_subWeapon.m_fireDelay;
         this.m_leftClick = true;
         this.m_rightClick = true;
         this.m_leftWhilePressing = null;
@@ -67,6 +71,14 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          */
         this.m_maxHp = 300;
         this.m_hp = this.m_maxHp;
+
+        /**
+         * 레벨 설정
+         * m_maxExp : 다음 레벨까지 필요한 경험치 (레벨이 오를수록 증가)
+         */
+        this.m_level = 1;
+        this.m_exp = 0;
+        this.m_maxExp = this._calcMaxExp(this.m_level);
 
         this.m_hpBar = scene.add.graphics();
         this.m_hpBar.setDepth(60);
@@ -182,13 +194,11 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     mainFire() {
-        this.m_artilleryShot.play();
-        new Bullet(this.scene, this, this.scene.input.activePointer);
+        this.m_mainWeapon.fire(this.scene.input.activePointer);
     }
 
     subFire() {
-        this.m_machinegunShot.play();
-        new GunBullet(this.scene, this, this.scene.input.activePointer);
+        this.m_subWeapon.fire(this.scene.input.activePointer);
     }
 
     mouseButtonDown(pointer, scene) {
@@ -241,6 +251,36 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_playerHit.play();
         this.m_hp = Math.max(0, this.m_hp - dmg);
         new DamageText(this.scene, this.x, this.y - 40, dmg);
+    }
+
+    /**
+     * 레벨에 따른 필요 경험치: 10 × 1.5^(레벨-1)
+     * Lv.1→10, Lv.2→15, Lv.3→22, Lv.4→33 ...
+     */
+    _calcMaxExp(level) {
+        return Math.floor(10 * Math.pow(1.5, level - 1));
+    }
+
+    gainExp(amount) {
+        this.m_exp += amount;
+
+        // 한 번에 여러 레벨이 오를 수 있으므로 while 사용
+        while (this.m_exp >= this.m_maxExp) {
+            this.m_exp -= this.m_maxExp;
+            this.levelUp();
+        }
+    }
+
+    levelUp() {
+        this.m_level++;
+        this.m_maxExp = this._calcMaxExp(this.m_level);
+
+        /**
+         * 레벨업 보상: HP와 탄약 최대치로 회복
+         */
+        this.m_hp = this.m_maxHp;
+        this.m_mainWeapon.addAmmo(this.m_mainWeapon.m_maxAmmo);
+        this.m_subWeapon.addAmmo(this.m_subWeapon.m_maxAmmo);
     }
 
     die() {

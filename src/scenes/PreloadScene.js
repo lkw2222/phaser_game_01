@@ -53,10 +53,12 @@ export class PreloadScene extends Scene {
          * 효과음
          */
         this.load.audio("meat_hit", "sounds/effect/meat_hit.mp3");
+        this.load.audio("hit", "sounds/effect/hit.mp3");
         this.load.audio("tank_idle", "sounds/effect/tank_idle.mp3");
         this.load.audio("tank_move", "sounds/effect/tank_move.mp3");
         this.load.audio("artillery_shot", "sounds/effect/artillery_shot.mp3");
         this.load.audio("machinegun_shot", "sounds/effect/machinegun.mp3");
+        this.load.audio("empty_weapon", "sounds/effect/empty_weapon.mp3");
     }
 
     create () {
