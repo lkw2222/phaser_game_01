@@ -80,6 +80,28 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_exp = 0;
         this.m_maxExp = this._calcMaxExp(this.m_level);
 
+        /**
+         * 돈 (적 처치 시 reward 범위 내에서 랜덤 지급)
+         */
+        this.m_money = 0;
+
+        /**
+         * 능력치 배수 (탄환이 발사 시점에 읽는 값)
+         * 나머지 능력치(HP·이동속도·탄약·공격속도)는 해당 값을 직접 갱신한다.
+         */
+        this.m_stats = {
+            damage: 1.0,
+            bulletSpeed: 1.0,
+            splashRadius: 1.0, // 범위공격(주포) 전용
+        };
+
+        /**
+         * 업그레이드 적용 횟수 (key → 횟수). ESC 화면에서 현황 표시에 사용.
+         */
+        this.m_upgradeCounts = {};
+
+        this.m_isDead = false;
+
         this.m_hpBar = scene.add.graphics();
         this.m_hpBar.setDepth(60);
         this._drawHpBar();
@@ -88,13 +110,19 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * Phaser.Scene 에는 update 함수가 있지만
          * Mob은 Phasher.Physics.Arcade.Sprite를 상속한 클래스로 update 함수가 없기 때문에
          * Scene의 update가 실행될 때마다 update 함수가 실행되게 구현해준 부분입니다.
+         *
+         * scene.restart() 시에도 이 리스너는 자동 제거되지 않으므로,
+         * 객체가 파괴될 때 직접 제거해 메모리 누수와 재시작 후 크래시를 방지한다.
          */
-        scene.events.on("update", (time, delta) => {
-            this.update(time, delta);
+        this.m_updateListener = (time, delta) => this.update(time, delta);
+        scene.events.on("update", this.m_updateListener);
+        this.once(Phaser.GameObjects.Events.DESTROY, () => {
+            scene.events.off("update", this.m_updateListener);
         });
     }
 
     update() {
+        if (this.scene.m_isGameOver || this.scene.m_isPaused) return;
         this.move(this.scene);
         this._drawHpBar();
     }
@@ -248,9 +276,36 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     hit(dmg) {
+        if (this.m_isDead) return;
+
         this.m_playerHit.play();
         this.m_hp = Math.max(0, this.m_hp - dmg);
         new DamageText(this.scene, this.x, this.y - 40, dmg);
+        this._flash();
+
+        if (this.m_hp <= 0) {
+            this.m_isDead = true;
+            this.scene.gameOver();
+        }
+    }
+
+    /**
+     * 피격 시 본체와 포탑을 잠깐 하얗게 빛낸다. (적 피격 효과와 동일)
+     */
+    _flash() {
+        const targets = [this, ...this.m_followers.getChildren()];
+        targets.forEach((t) => {
+            t.setTint(0xffffff);
+            t.setAlpha(0.6);
+        });
+        this.scene.time.delayedCall(80, () => {
+            targets.forEach((t) => {
+                if (t.active) {
+                    t.clearTint();
+                    t.setAlpha(1);
+                }
+            });
+        });
     }
 
     /**
@@ -261,13 +316,48 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         return Math.floor(10 * Math.pow(1.5, level - 1));
     }
 
+    gainMoney(amount) {
+        this.m_money += amount;
+    }
+
+    spendMoney(amount) {
+        this.m_money -= amount;
+    }
+
+    /* ===== 상점 효과 (효과가 있으면 true, 이미 가득이면 false) ===== */
+
+    refillMainAmmo() {
+        if (this.m_mainWeapon.m_ammo >= this.m_mainWeapon.m_maxAmmo) return false;
+        this.m_mainWeapon.addAmmo(this.m_mainWeapon.m_maxAmmo);
+        return true;
+    }
+
+    refillSubAmmo() {
+        if (this.m_subWeapon.m_ammo >= this.m_subWeapon.m_maxAmmo) return false;
+        this.m_subWeapon.addAmmo(this.m_subWeapon.m_maxAmmo);
+        return true;
+    }
+
+    healFull() {
+        if (this.m_hp >= this.m_maxHp) return false;
+        this.m_hp = this.m_maxHp;
+        return true;
+    }
+
     gainExp(amount) {
         this.m_exp += amount;
 
         // 한 번에 여러 레벨이 오를 수 있으므로 while 사용
+        let leveledUp = false;
         while (this.m_exp >= this.m_maxExp) {
             this.m_exp -= this.m_maxExp;
             this.levelUp();
+            leveledUp = true;
+        }
+
+        // 모든 레벨업 처리 후 최종 레벨로 한 번만 알린다
+        if (leveledUp) {
+            this.scene.onLevelUp(this.m_level);
         }
     }
 
@@ -281,6 +371,67 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_hp = this.m_maxHp;
         this.m_mainWeapon.addAmmo(this.m_mainWeapon.m_maxAmmo);
         this.m_subWeapon.addAmmo(this.m_subWeapon.m_maxAmmo);
+    }
+
+    /* ===== 업그레이드 (퍼센트 배수, 양쪽 무기 공통 적용) ===== */
+
+    recordUpgrade(key) {
+        this.m_upgradeCounts[key] = (this.m_upgradeCounts[key] || 0) + 1;
+    }
+
+    upgradeDamage(pct) {
+        this.m_stats.damage *= (1 + pct);
+    }
+
+    upgradeBulletSpeed(pct) {
+        this.m_stats.bulletSpeed *= (1 + pct);
+    }
+
+    upgradeSplashRadius(pct) {
+        this.m_stats.splashRadius *= (1 + pct);
+    }
+
+    upgradeMoveSpeed(pct) {
+        this.m_maxSpeed = Math.round(this.m_maxSpeed * (1 + pct));
+    }
+
+    upgradeMaxHp(pct) {
+        this.m_maxHp = Math.round(this.m_maxHp * (1 + pct));
+        this.m_hp = this.m_maxHp; // 증가분만큼 회복
+    }
+
+    upgradeMaxAmmo(pct) {
+        [this.m_mainWeapon, this.m_subWeapon].forEach((w) => {
+            w.m_maxAmmo = Math.round(w.m_maxAmmo * (1 + pct));
+            w.addAmmo(w.m_maxAmmo); // 가득 채움
+        });
+    }
+
+    /**
+     * 공격 속도 = 발사 간격 단축. 최소 50ms로 제한한다.
+     * 버튼을 누르고 있는 중이면 새 간격으로 연사 타이머를 재생성한다.
+     */
+    upgradeFireRate(pct) {
+        const factor = 1 + pct;
+        this.m_leftDelay = Math.max(50, Math.round(this.m_leftDelay / factor));
+        this.m_rightDelay = Math.max(50, Math.round(this.m_rightDelay / factor));
+
+        if (this.m_leftWhilePressing) {
+            this.m_leftWhilePressing.remove();
+            this.m_leftWhilePressing = this.scene.time.addEvent({
+                delay: this.m_leftDelay,
+                callback: () => this.mainFire(),
+                loop: true,
+            });
+        }
+        if (this.m_rightWhilePressing) {
+            this.m_rightWhilePressing.remove();
+            this.m_rightWhilePressing = this.scene.time.addEvent({
+                delay: this.m_rightDelay,
+                callback: () => this.subFire(),
+                loop: true,
+            });
+        }
     }
 
     die() {

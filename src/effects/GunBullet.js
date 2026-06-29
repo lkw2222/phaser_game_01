@@ -13,8 +13,9 @@ export default class GunBullet extends Phaser.Physics.Arcade.Sprite {
         this.scale = 1;
         this.rotation = Phaser.Math.Angle.Between(this.x, this.y, pointer.worldX, pointer.worldY) + Math.PI / 2;
 
-        this.m_dmg = 12;
-        this.m_speed = 400;
+        const stats = scene.m_player.m_stats;
+        this.m_dmg = Math.round(12 * stats.damage);
+        this.m_speed = 400 * stats.bulletSpeed;
         this.m_type = "bullet";
 
         const _x = pointer.worldX - this.x;

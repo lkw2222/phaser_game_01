@@ -1,4 +1,5 @@
 import DamageText from "../effects/DamageText";
+import RewardText from "../effects/RewardText";
 
 const HUMAN_ENEMY_DATA = {
     "private" : {
@@ -74,8 +75,14 @@ export default class HumanEnemy extends Phaser.Physics.Arcade.Sprite {
             })
         );
 
-        scene.events.on("update", (time, delta) => {
-            this.update(time, delta);
+        /**
+         * scene.restart() 시 자동 제거되지 않으므로 파괴 시 직접 정리한다.
+         * (적이 죽을 때마다 리스너가 쌓이는 누수도 함께 방지)
+         */
+        this.m_updateListener = (time, delta) => this.update(time, delta);
+        scene.events.on("update", this.m_updateListener);
+        this.once(Phaser.GameObjects.Events.DESTROY, () => {
+            scene.events.off("update", this.m_updateListener);
         });
 
         this.m_maxHp       = HUMAN_ENEMY_DATA[name].hp;
@@ -83,6 +90,7 @@ export default class HumanEnemy extends Phaser.Physics.Arcade.Sprite {
         this.m_range       = HUMAN_ENEMY_DATA[name].range;
         this.m_attackSpeed = HUMAN_ENEMY_DATA[name].attackSpeed;
         this.m_exp         = HUMAN_ENEMY_DATA[name].exp;
+        this.m_reward      = HUMAN_ENEMY_DATA[name].reward;
         this.m_canHit = true;
         this.m_isDead = false;
         this.m_canAttack = true;
@@ -97,6 +105,8 @@ export default class HumanEnemy extends Phaser.Physics.Arcade.Sprite {
         if(!this.body){
             return;
         }
+
+        if (this.scene.m_isGameOver || this.scene.m_isPaused) return;
 
         this._drawHpBar();
         this._checkAttack();
@@ -192,8 +202,13 @@ export default class HumanEnemy extends Phaser.Physics.Arcade.Sprite {
 
         const player = this.scene.m_player;
         if (player && player.active) {
+            const reward = Phaser.Math.Between(this.m_reward[0], this.m_reward[1]);
             player.gainExp(this.m_exp);
+            player.gainMoney(reward);
+            new RewardText(this.scene, this.x, this.y, reward);
         }
+
+        this.scene.m_killCount++;
 
         this.destroy();
     }

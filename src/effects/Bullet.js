@@ -13,10 +13,11 @@ export default class Bullet extends Phaser.Physics.Arcade.Sprite {
         this.scale = 0.5;
         this.rotation = Phaser.Math.Angle.Between(this.x, this.y, pointer.worldX, pointer.worldY) + Math.PI / 2;
 
-        this.m_dmg = 35;
-        this.m_splashRadius = 80;
-        this.m_splashDmg = 15;
-        this.m_speed = 300;
+        const stats = scene.m_player.m_stats;
+        this.m_dmg = Math.round(35 * stats.damage);
+        this.m_splashRadius = 80 * stats.splashRadius;
+        this.m_splashDmg = Math.round(15 * stats.damage);
+        this.m_speed = 300 * stats.bulletSpeed;
         this.m_type = "bullet";
 
         const _x = pointer.worldX - this.x;
