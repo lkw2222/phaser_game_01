@@ -1,23 +1,26 @@
 export default class RewardText extends Phaser.GameObjects.Text {
     constructor(scene, x, y, amount) {
-        super(scene, x, y, `+${amount}`, {
-            fontSize: "20px",
-            color: "#ffd11a",
+        super(scene, x, y, `+$${amount}`, {
+            fontFamily: "Arial, sans-serif",
+            fontSize: "19px",
+            color: "#ffe372",
             fontStyle: "bold",
-            stroke: "#000000",
-            strokeThickness: 3,
+            stroke: "#42290e",
+            strokeThickness: 4,
         });
 
         scene.add.existing(this);
-        this.setDepth(101);
-        this.setOrigin(0.5, 1);
+        this.setDepth(81);
+        this.setOrigin(0.5, 1).setScale(0.65);
 
         scene.tweens.add({
             targets: this,
-            y: y - 50,
-            alpha: 0,
-            duration: 1000,
-            ease: "Linear",
+            x: x + 24,
+            y: y - 44,
+            scale: { value: 1, duration: 200, ease: "Back.easeOut" },
+            alpha: { value: 0, ease: "Quart.easeIn" },
+            duration: 960,
+            ease: "Quad.easeOut",
             onComplete: () => this.destroy(),
         });
     }

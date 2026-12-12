@@ -1,11 +1,29 @@
+import { createVillage } from "./Village";
+import TrackMarks from "../effects/TrackMarks";
+import { createNightLighting } from "../effects/NightLighting";
+import { dayNightAt } from "../environment/DayNightManager";
+import { drawTracers } from "../effects/CombatEffects";
+import { impactPoint, playObstacleImpact } from "../effects/ObstacleImpact";
 import { Scene } from 'phaser';
 import Config from "../Config";
 import Player from "../units/Player";
-import {addEnemiesEvent} from "../utils/enemyManager";
+import { spawnEnemy, spawnBoss } from "../utils/enemyManager";
+import BossHud from "../effects/BossHud";
+import EscapeZone from "./EscapeZone";
+import EscapeMarker from "../effects/EscapeMarker";
+import { showRunResult } from "../effects/RunResult";
+import WaveManager from "../waves/WaveManager";
+import { WAVES } from "../waves/WaveData";
+import { enableWaveDebug } from "../waves/WaveDebug";
 import Turret from "../units/Turret";
 import {UPGRADE_DATA, pickRandomUpgrades, cumulativePercent} from "../upgrades/UpgradeData";
 import {SHOP_DATA} from "../shop/ShopData";
 
+// Phaser의 setColor는 같은 색을 다시 넘겨도 텍스트 텍스처를 갱신한다.
+function setWarningColor(text, warning) {
+    const color = warning ? "#ff7865" : "#f0e9d1";
+    if (text.style.color !== color) text.setColor(color);
+}
 
 /**
  * 게임 플레이 씬
@@ -25,6 +43,7 @@ export class PlayingScene extends Scene {
         this.m_pauseMode = null; // null | "pause" | "shop" | "levelup"
         this.m_pauseUI = [];
         this.time.paused = false;
+        this.tweens.resumeAll();
         this.m_killCount = 0;
 
         /**
@@ -33,17 +52,9 @@ export class PlayingScene extends Scene {
         this.physics.world.setBounds(0, 0, Config.mapWidth, Config.mapHeight);
         this.cameras.main.setBounds(0, 0, Config.mapWidth, Config.mapHeight);
 
-        /**
-         * 맵 격자무늬 (월드 공간에 고정 → 이동감을 준다)
-         */
-        const grid = this.add.grid(
-            Config.mapWidth / 2, Config.mapHeight / 2,  // 중심
-            Config.mapWidth, Config.mapHeight,          // 전체 크기
-            64, 64,                                      // 칸 크기
-            0xffffff, 1,                                 // 칸 채움색
-            0xdddddd, 1                                  // 격자선 색
-        );
-        grid.setDepth(-1);
+        this.waves = new WaveManager();
+        this.dayNight = dayNightAt(0);
+        this.village = createVillage(this, Config.mapWidth, Config.mapHeight);
 
         /**
          * 플레이어
@@ -51,11 +62,14 @@ export class PlayingScene extends Scene {
          */
         this.m_player = new Player(this, Config.mapWidth / 2, Config.mapHeight / 2);
         this.m_turret = new Turret(this.m_player);
+        this.trackMarks = new TrackMarks(this, this.m_player);
+        this.tracers = this.add.graphics().setDepth(29);
 
         /**
          * 카메라가 플레이어를 부드럽게 추적
          */
         this.cameras.main.startFollow(this.m_player, true, 0.1, 0.1);
+        this.nightLighting = createNightLighting(this, this.m_player, this.village.lamps);
 
         /**
          * 총알
@@ -67,8 +81,32 @@ export class PlayingScene extends Scene {
          * @type {Phaser.Physics.Arcade.Group}
          */
         this.m_enemies = this.physics.add.group();
-        this.m_addEnemiesEvents = [];
-        addEnemiesEvent(this, 3000, "human", "private");
+        this.spawnEnemy = type => spawnEnemy(this, type);
+        this.bosses = new Map();
+        this.escapeZone = null;
+        this.escapeMarker = null;
+        const unlockExit = stats => {
+            if (!stats.isFinal || this.escapeZone || this.m_isGameOver) return;
+            this.escapeZone = new EscapeZone(this.m_player, this.village.roads, Config.mapWidth);
+        };
+        this.events.on("boss-defeated", unlockExit);
+        this.events.once("shutdown", () => this.events.off("boss-defeated", unlockExit));
+        this.spawnBoss = stats => {
+            const boss = spawnBoss(this, stats);
+            if (!boss) return false;
+            this.bosses.set(boss, new BossHud(this, boss));
+            boss.once("destroy", () => this.bosses.delete(boss));
+            return true;
+        };
+        this.physics.add.collider(this.m_player, this.village.obstacles, (player, obstacle) => {
+            obstacle.highlight.contact();
+        });
+        this.physics.add.collider(this.m_enemies, this.village.obstacles);
+        this.physics.add.overlap(this.m_bullets, this.village.obstacles, (bullet, obstacle) => {
+            const point = impactPoint(bullet.body, obstacle.body);
+            playObstacleImpact(this, point, bullet.m_isExplosive, bullet.m_blastScale);
+            bullet.destroy();
+        });
 
         /**
          * 브라우저 기본 우클릭 비활성화
@@ -136,7 +174,7 @@ export class PlayingScene extends Scene {
          * 에임 점선
          */
         this.m_aimGraphics = this.add.graphics();
-        this.m_aimGraphics.setDepth(40);
+        this.m_aimGraphics.setDepth(24);
 
         /**
          * 탄약 표시 UI (카메라에 고정)
@@ -145,8 +183,8 @@ export class PlayingScene extends Scene {
         const ammoTextStyle = {
             fontSize: "16px",
             fontStyle: "bold",
-            color: "#222222",
-            stroke: "#ffffff",
+            color: "#f0e9d1",
+            stroke: "#16252a",
             strokeThickness: 3,
             align: "right",
         };
@@ -164,8 +202,8 @@ export class PlayingScene extends Scene {
         this.m_levelText = this.add.text(16, 12, "", {
             fontSize: "18px",
             fontStyle: "bold",
-            color: "#222222",
-            stroke: "#ffffff",
+            color: "#f0e9d1",
+            stroke: "#16252a",
             strokeThickness: 3,
         });
         this.m_levelText.setScrollFactor(0);
@@ -186,20 +224,34 @@ export class PlayingScene extends Scene {
         this.m_moneyText.setDepth(100);
 
         /**
-         * 플레이 시간 표시 UI (상단 중앙, 카메라에 고정)
-         * delta를 누적하므로 게임 오버 시 멈추고 재시작 시 0으로 초기화된다.
+         * 생존 시간과 현재 웨이브 (상단 중앙)
          */
-        this.m_playTime = 0;
-        this.m_timeText = this.add.text(Config.width / 2, 12, "0:00", {
+        this.m_timeText = this.add.text(Config.width / 2, 9, "", {
             fontSize: "22px",
             fontStyle: "bold",
-            color: "#222222",
-            stroke: "#ffffff",
+            color: "#f0e9d1",
+            stroke: "#16252a",
             strokeThickness: 3,
         });
         this.m_timeText.setOrigin(0.5, 0);
         this.m_timeText.setScrollFactor(0);
         this.m_timeText.setDepth(100);
+        this.m_waveText = this.add.text(Config.width / 2, 37, "", {
+            fontFamily: "sans-serif",
+            fontSize: "14px",
+            fontStyle: "bold",
+            color: "#ffce78",
+            stroke: "#101d2b",
+            strokeThickness: 3,
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(100);
+        this.m_worldClock = this.add.text(Config.width - 16, 39, "", {
+            fontFamily: "sans-serif", fontSize: "15px", fontStyle: "bold",
+            stroke: "#101d2b", strokeThickness: 3
+        }).setOrigin(1, 0).setScrollFactor(0).setDepth(100);
+        this._updateTimeText();
+        if (process.env.NODE_ENV === "development" && new URLSearchParams(location.search).has("waves")) {
+            enableWaveDebug(this);
+        }
 
         /**
          * HP 표시 UI (좌측 하단, 카메라에 고정)
@@ -207,8 +259,8 @@ export class PlayingScene extends Scene {
         this.m_hpText = this.add.text(16, Config.height - 12, "", {
             fontSize: "20px",
             fontStyle: "bold",
-            color: "#222222",
-            stroke: "#ffffff",
+            color: "#f0e9d1",
+            stroke: "#16252a",
             strokeThickness: 3,
         });
         this.m_hpText.setOrigin(0, 1);
@@ -221,8 +273,8 @@ export class PlayingScene extends Scene {
         this.m_killText = this.add.text(Config.width - 16, 12, "", {
             fontSize: "20px",
             fontStyle: "bold",
-            color: "#222222",
-            stroke: "#ffffff",
+            color: "#f0e9d1",
+            stroke: "#16252a",
             strokeThickness: 3,
         });
         this.m_killText.setOrigin(1, 0);
@@ -240,6 +292,10 @@ export class PlayingScene extends Scene {
         });
     }
 
+    get regularEnemyCount() {
+        return this.m_enemies.getLength() - this.bosses.size;
+    }
+
     update(time, delta) {
         if (this.m_isGameOver || this.m_isPaused) return;
 
@@ -251,17 +307,32 @@ export class PlayingScene extends Scene {
          */
         pointer.updateWorldPoint(this.cameras.main);
 
-        this.m_turret.rotation = Phaser.Math.Angle.Between(this.m_turret.x, this.m_turret.y, pointer.worldX, pointer.worldY) + Math.PI / 2;
+        this.m_turret.aimAt(pointer);
 
-        this.m_playTime += delta;
+        this.waves.advance(delta, this.regularEnemyCount, this.spawnEnemy, this.spawnBoss);
+        let row = 0;
+        for (const hud of this.bosses.values()) hud.update(row++, this.m_player);
+        this.dayNight = dayNightAt(this.waves.elapsedMs);
+        this.trackMarks.update(this.m_player, delta);
+        drawTracers(this.tracers, this.m_bullets.getChildren());
 
-        this._drawAimLine(pointer);
+        this._drawAimLine();
         this._updateAmmoText();
         this._updateLevelText();
         this._updateMoneyText();
-        this._updateTimeText();
+        const distance = this.escapeZone?.distanceTo(this.m_player);
+        this._updateTimeText(distance);
         this._updateHpText();
         this._updateKillText();
+        // 보상 처리가 끝나고 레벨업 창을 닫은 뒤에만 탈출을 진행한다.
+        if (this.escapeZone) {
+            if (!this.escapeMarker) {
+                this.escapeMarker = new EscapeMarker(this, this.escapeZone);
+                this.m_waveText.setColor("#84ffd8");
+            }
+            this.escapeMarker.update(this.cameras.main, this.m_player, this.bosses.size);
+            if (distance === 0 && !this.m_player.m_isDead) this.gameOver(true);
+        }
     }
 
     _updateKillText() {
@@ -271,65 +342,45 @@ export class PlayingScene extends Scene {
     _updateHpText() {
         const player = this.m_player;
         this.m_hpText.setText(`HP ${player.m_hp} / ${player.m_maxHp}`);
-        this.m_hpText.setColor(player.m_hp <= player.m_maxHp * 0.3 ? "#dd1111" : "#222222");
+        setWarningColor(this.m_hpText, player.m_hp <= player.m_maxHp * 0.3);
     }
 
-    _updateTimeText() {
-        const totalSec = Math.floor(this.m_playTime / 1000);
+    _updateTimeText(distance) {
+        const totalSec = Math.floor(this.waves.elapsedMs / 1000);
         const min = Math.floor(totalSec / 60);
         const sec = totalSec % 60;
-        this.m_timeText.setText(`${min}:${String(sec).padStart(2, "0")}`);
+        this.m_timeText.setText(`${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`);
+        if (this.m_worldClock.text !== this.dayNight.label) {
+            this.m_worldClock.setText(this.dayNight.label).setColor(this.dayNight.sky);
+        }
+        if (this.escapeZone) {
+            this.m_waveText.setText(distance === 0 ? "탈출 완료" : `탈출 지점으로 이동 · ${Math.ceil(distance / 10)} m`);
+        } else {
+            this.m_waveText.setText(this.waves.current
+                ? `웨이브 ${this.waves.index + 1} / ${WAVES.length}`
+                : this.bosses.size ? "보스 전투" : "웨이브 종료");
+        }
     }
 
     /**
-     * 플레이어 사망 시 호출. 게임 플레이를 멈추고 게임 오버 UI를 띄운다.
+     * 사망과 탈출 모두 같은 프레임에서 전투와 기록을 멈춘다.
      */
-    gameOver() {
+    gameOver(escaped = false) {
         if (this.m_isGameOver) return;
         this.m_isGameOver = true;
 
         // 모든 물리 이동 정지 + 모든 타이머(스폰, 발사, 공격 쿨다운) 정지
         this.physics.pause();
         this.time.paused = true;
+        this.tweens.pauseAll();
 
         // 루프 사운드 정지
         this.m_player.m_tankIdle.stop();
         this.m_player.m_tankMove.stop();
 
-        this._showGameOverUI();
-    }
-
-    _showGameOverUI() {
-        const cx = Config.width / 2;
-        const cy = Config.height / 2;
-
-        // 반투명 배경
-        const overlay = this.add.rectangle(cx, cy, Config.width, Config.height, 0x000000, 0.5);
-        overlay.setScrollFactor(0).setDepth(200);
-
-        // GAME OVER 문구
-        const title = this.add.text(cx, cy - 60, "GAME OVER", {
-            fontSize: "64px",
-            fontStyle: "bold",
-            color: "#ff2222",
-            stroke: "#000000",
-            strokeThickness: 6,
-        });
-        title.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-
-        // 재시작 버튼
-        const button = this.add.text(cx, cy + 50, "재시작", {
-            fontSize: "28px",
-            fontStyle: "bold",
-            color: "#ffffff",
-            backgroundColor: "#cc2222",
-            padding: { x: 28, y: 14 },
-        });
-        button.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-        button.setInteractive({ useHandCursor: true });
-        button.on("pointerover", () => button.setBackgroundColor("#ee4444"));
-        button.on("pointerout", () => button.setBackgroundColor("#cc2222"));
-        button.on("pointerdown", () => this.scene.restart());
+        this._updateHpText();
+        this._updateKillText();
+        showRunResult(this, escaped);
     }
 
     /**
@@ -339,6 +390,7 @@ export class PlayingScene extends Scene {
         this.m_isPaused = true;
         this.m_pauseMode = mode;
         this.physics.pause();    // 물리 이동 정지
+        this.tweens.pauseAll();
         this.time.paused = true; // 타이머(스폰/발사/공격) 정지
     }
 
@@ -364,6 +416,7 @@ export class PlayingScene extends Scene {
         this.m_isPaused = false;
         this.m_pauseMode = null;
         this.physics.resume();
+        this.tweens.resumeAll();
         this.time.paused = false;
         this._hidePauseUI();
     }
@@ -628,34 +681,36 @@ export class PlayingScene extends Scene {
         const sub = this.m_player.m_subWeapon;
 
         this.m_ammoTextMain.setText(`주포 ${main.m_ammo} / ${main.m_maxAmmo}`);
-        this.m_ammoTextMain.setColor(main.m_ammo <= 0 ? "#dd1111" : "#222222");
+        setWarningColor(this.m_ammoTextMain, main.m_ammo <= 0);
 
         this.m_ammoTextSub.setText(`보조 ${sub.m_ammo} / ${sub.m_maxAmmo}`);
-        this.m_ammoTextSub.setColor(sub.m_ammo <= 0 ? "#dd1111" : "#222222");
+        setWarningColor(this.m_ammoTextSub, sub.m_ammo <= 0);
     }
 
-    _drawAimLine(pointer) {
+    _drawAimLine() {
         const gfx = this.m_aimGraphics;
         gfx.clear();
-        gfx.fillStyle(0xffffff, 0.55);
 
-        const ox = this.m_turret.x;
-        const oy = this.m_turret.y;
-        const angle = Phaser.Math.Angle.Between(ox, oy, pointer.worldX, pointer.worldY);
+        const { x: ox, y: oy } = this.m_turret.muzzle();
+        const angle = this.m_turret.bearing;
 
-        const startDist = 35;
-        const endDist   = 350;
-        const dotRadius = 1.2;
-        const dotGap    = 10;
-
-        for (let d = startDist; d < endDist; d += dotGap) {
-            const alpha = 0.8 * (1 - (d - startDist) / (endDist - startDist));
-            gfx.fillStyle(0xff3300, alpha);
-            gfx.fillCircle(
-                ox + Math.cos(angle) * d,
-                oy + Math.sin(angle) * d,
-                dotRadius
-            );
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        const end = { x: ox + dx * 350, y: oy + dy * 350 };
+        const muzzle = { x: ox, y: oy };
+        const blocked = this.village.routes.firstContact(this.m_player, muzzle);
+        const contact = blocked || this.village.routes.firstContact(muzzle, end);
+        const length = Math.hypot((contact || end).x - ox, (contact || end).y - oy);
+        for (let d = 7; !blocked && d < length; d += 13) {
+            const alpha = 0.85 * (1 - d / 400);
+            const x = Math.round(ox + dx * d);
+            const y = Math.round(oy + dy * d);
+            gfx.fillStyle(0x392018, alpha).fillCircle(x, y, 2);
+            gfx.fillStyle(0xffdb81, alpha).fillRect(x - 1, y - 1, 2, 2);
+        }
+        if (contact) {
+            gfx.lineStyle(2, 0x451d18, 0.8).strokeCircle(contact.x, contact.y, 6);
+            gfx.lineStyle(2, 0xff9462, 1).strokeCircle(contact.x, contact.y, 4);
         }
     }
 }

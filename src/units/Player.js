@@ -1,6 +1,28 @@
+import { worldDepth } from "../scenes/Village";
+import { TankArmor, PITCH, deckHeight, modelHeading } from "./TankArmor";
+import { DriveLights } from "../effects/DriveLights";
 import {mouseLeftButtonClicked, mouseRightButtonClicked} from "../utils/mouseManager";
 import DamageText from "../effects/DamageText";
 import Weapon from "../weapons/Weapon";
+import { requiredExp } from "../upgrades/Progression";
+import { impactFlash } from "../effects/CombatEffects";
+
+// Canvas에서도 차체 무늬가 남지 않도록 프레임의 알파만 복사한다.
+function createHullShadow(scene) {
+    const key = "hull-shadow";
+    if (!scene.textures.exists(key)) {
+        const frame = scene.textures.getFrame("player", 0);
+        const { cutX, cutY, cutWidth: w, cutHeight: h } = frame;
+        const texture = scene.textures.createCanvas(key, w, h);
+        const ctx = texture.getContext();
+        ctx.drawImage(frame.source.image, cutX, cutY, w, h, 0, 0, w, h);
+        ctx.globalCompositeOperation = "source-in";
+        ctx.fillStyle = "#07141b";
+        ctx.fillRect(0, 0, w, h);
+        texture.refresh();
+    }
+    return scene.make.image({ key, add: false });
+}
 
 export default class Player extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, x, y) {
@@ -24,9 +46,35 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
         this.body.setCollideWorldBounds(true);
 
-        this.setDepth(50);
+        this.setDepth(worldDepth(y));
+        this.setVisible(false);
+        this.setAngle(28);
+        this.armor = new TankArmor(scene, false);
+        this.driveLights = new DriveLights(this.armor, PITCH, deckHeight);
+        this.m_currentSpeed = 0;
+        this.m_braking = false;
+        const shadowImage = createHullShadow(scene);
+        this.m_shadow = scene.add.container(x + 5, y + 4, [shadowImage])
+            .setScale(1.55, 0.85).setAlpha(0.65).setDepth(2);
+        const syncArmor = () => {
+            this.armor.setPosition(this.x, this.y - deckHeight).setDepth(worldDepth(this.y)).setAlpha(this.alpha);
+            this.armor.draw(this.rotation, this.frame.name);
+            this.driveLights.update(this.rotation, scene.dayNight.lamp, this.m_braking, this.m_currentSpeed < 0);
+            const sun = scene.dayNight.sun;
+            this.m_shadow.setPosition(this.x + 5 - 24 * sun, this.y + 4 + 10 * sun)
+                .setScale(1.55 + 0.65 * sun, 0.85 + 0.22 * sun).setAlpha(0.65 - 0.14 * sun);
+            shadowImage.setRotation(modelHeading(this.rotation));
+        };
+        syncArmor();
+        scene.events.on("postupdate", syncArmor);
+        this.once("destroy", () => {
+            scene.events.off("postupdate", syncArmor);
+            this.armor.destroy();
+            this.m_shadow.destroy();
+        });
         this.setOrigin(0.5, 0.5);
         this.scale = 1.5;
+        this.body.setSize(40, 36);
 
         /**
          * 이동 설정
@@ -37,7 +85,6 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * m_isMove : 이동 여부
          */
         this.m_followers = scene.add.group();
-        this.m_currentSpeed = 0;
         this.m_maxSpeed = 100;
         this.m_minSpeed = -50;
         this.m_accelation = 5;
@@ -71,6 +118,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          */
         this.m_maxHp = 300;
         this.m_hp = this.m_maxHp;
+        this.m_recentMeleeDamage = 0;
 
         /**
          * 레벨 설정
@@ -78,7 +126,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          */
         this.m_level = 1;
         this.m_exp = 0;
-        this.m_maxExp = this._calcMaxExp(this.m_level);
+        this.m_maxExp = requiredExp(this.m_level);
 
         /**
          * 돈 (적 처치 시 reward 범위 내에서 랜덤 지급)
@@ -124,6 +172,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     update() {
         if (this.scene.m_isGameOver || this.scene.m_isPaused) return;
         this.move(this.scene);
+        this.setDepth(worldDepth(this.y));
         this._drawHpBar();
     }
 
@@ -154,6 +203,10 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         }
 
         this.scene.physics.velocityFromAngle(this.angle-90, this.m_currentSpeed, this.body.velocity);
+        const keys = scene.m_cursorKeys;
+        this.m_braking = keys.spaceBar.isDown ||
+            (this.m_currentSpeed > 0 && keys.down.isDown) ||
+            (this.m_currentSpeed < 0 && keys.up.isDown);
 
         /**
          * 가속
@@ -215,10 +268,6 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
             this.m_isMove = true;
         }
 
-        this.m_followers.children.each(follower => {
-            follower.x = this.x;
-            follower.y = this.y;
-        }, this);
     }
 
     mainFire() {
@@ -275,12 +324,25 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         }
     }
 
+    // 포위 시 0.3초 안의 근접 공격은 가장 큰 한 번의 피해까지만 누적한다.
+    // 먼저 맞은 일반 좀비 때문에 뒤이어 오는 거대 좀비의 타격이 사라지지 않도록 차액을 적용한다.
+    hitMelee(dmg) {
+        if (this.m_isDead || dmg <= this.m_recentMeleeDamage) return;
+        if (!this.m_recentMeleeDamage) {
+            this.scene.time.delayedCall(300, () => { this.m_recentMeleeDamage = 0; });
+        }
+        const extra = dmg - this.m_recentMeleeDamage;
+        this.m_recentMeleeDamage = dmg;
+        this.hit(extra);
+    }
+
     hit(dmg) {
         if (this.m_isDead) return;
 
         this.m_playerHit.play();
         this.m_hp = Math.max(0, this.m_hp - dmg);
-        new DamageText(this.scene, this.x, this.y - 40, dmg);
+        new DamageText(this.scene, this.x, this.y - 48, dmg, true);
+        impactFlash(this.scene, { x: this.x, y: this.y - deckHeight }, false);
         this._flash();
 
         if (this.m_hp <= 0) {
@@ -295,25 +357,15 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     _flash() {
         const targets = [this, ...this.m_followers.getChildren()];
         targets.forEach((t) => {
-            t.setTint(0xffffff);
             t.setAlpha(0.6);
         });
         this.scene.time.delayedCall(80, () => {
             targets.forEach((t) => {
                 if (t.active) {
-                    t.clearTint();
                     t.setAlpha(1);
                 }
             });
         });
-    }
-
-    /**
-     * 레벨에 따른 필요 경험치: 10 × 1.5^(레벨-1)
-     * Lv.1→10, Lv.2→15, Lv.3→22, Lv.4→33 ...
-     */
-    _calcMaxExp(level) {
-        return Math.floor(10 * Math.pow(1.5, level - 1));
     }
 
     gainMoney(amount) {
@@ -363,7 +415,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
     levelUp() {
         this.m_level++;
-        this.m_maxExp = this._calcMaxExp(this.m_level);
+        this.m_maxExp = requiredExp(this.m_level);
 
         /**
          * 레벨업 보상: HP와 탄약 최대치로 회복

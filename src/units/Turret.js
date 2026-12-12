@@ -1,15 +1,50 @@
+import { TankArmor, gunHeight, modelHeading } from "./TankArmor";
+import { worldDepth } from "../scenes/Village";
 
-export default class Turret extends Phaser.Physics.Arcade.Sprite {
+export default class Turret extends TankArmor {
     constructor(player) {
-        super(player.scene, player.x, player.y, "turret");
-
-        player.scene.add.existing(this);
-        player.scene.physics.add.existing(this);
-
-        this.setDepth(51);
-        this.setOrigin(0.5, 0.6585);
-        this.scale = 1.5;
-
+        super(player.scene, true);
+        this.player = player;
+        this.secondaryShadow = new Phaser.GameObjects.Ellipse(player.scene, 0, 0, 11, 16, 0x101520, 0.65);
+        this.secondary = new Phaser.GameObjects.Sprite(player.scene, 0, 0, "secondary");
+        this.secondary.setOrigin(0.5, 0.74);
+        this.roof.parentContainer.add([this.secondaryShadow, this.secondary]);
         player.m_followers.add(this);
+        this.syncMount();
+        this.draw(0, 0);
+    }
+
+    draw(rotation, frame) {
+        super.draw(rotation, frame);
+        // Rotate the mount in the roof plane, then raise the sprite above its shadow.
+        const heading = this.roof.rotation;
+        const x = -9 * Math.cos(heading);
+        const y = -9 * Math.sin(heading);
+        this.secondaryShadow.setPosition(x, y).setRotation(heading);
+        this.secondary.setPosition(x, y - 3).setRotation(heading);
+    }
+
+    syncMount() {
+        this.setPosition(this.player.x, this.player.y - gunHeight);
+        this.setDepth(worldDepth(this.player.y) + 0.0001);
+    }
+
+    aimAt(pointer) {
+        this.syncMount();
+        this.bearing = Math.atan2(pointer.worldY - this.y, pointer.worldX - this.x);
+        this.draw(this.bearing + Math.PI / 2, 0);
+    }
+
+    muzzle() {
+        const heading = modelHeading(this.bearing + Math.PI / 2);
+        const barrel = this.roof.height * this.roof.originY * this.scaleX;
+        return {
+            x: this.x + Math.sin(heading) * barrel,
+            y: this.y - Math.cos(heading) * barrel * this.roof.parentContainer.scaleY
+        };
+    }
+
+    secondaryMuzzle() {
+        return this.secondary.getWorldTransformMatrix().transformPoint(0, -this.secondary.displayOriginY);
     }
 }

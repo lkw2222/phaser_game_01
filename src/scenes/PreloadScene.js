@@ -1,4 +1,9 @@
 import { Scene } from 'phaser';
+import { ENEMY_DATA } from "../enemies/EnemyData";
+import { BOSSES } from "../enemies/BossData";
+import { createHullFrames } from "../units/HullArt";
+
+const enemies = [...Object.values(ENEMY_DATA), ...BOSSES];
 
 /**
  * 자원을 미리 불러오는 씬
@@ -11,48 +16,55 @@ export class PreloadScene extends Scene {
     preload () {
         this.load.setPath('assets');
 
-        // private
-        this.load.spritesheet("private", "spritesheets/mob1.png", {
-            frameWidth: 28,
-            frameHeight: 28,
+        for (const { texture, frameWidth, frameHeight, partsSize } of enemies) {
+            this.load.spritesheet(texture, `village/${texture}.png`, { frameWidth, frameHeight });
+            const size = partsSize ?? (texture === "zombie" ? 24 : 48);
+            this.load.spritesheet(`${texture}-parts`, `village/${texture}-parts.png`, {
+                frameWidth: size, frameHeight: size
+            });
+        }
+        this.load.spritesheet("zombie-fall", "village/zombie-fall.png", {
+            frameWidth: 64,
+            frameHeight: 44,
         });
 
         // player
-        this.load.spritesheet("player", "spritesheets/body.png", {
+        this.load.spritesheet("hull-base", "village/patton-hull.png", {
             frameWidth: 40,
             frameHeight: 54,
         });
-        this.load.spritesheet("turret", "spritesheets/turett.png", {
-            frameWidth: 29,
-            frameHeight: 41,
+        this.load.spritesheet("turret", "village/patton-turret.png", {
+            frameWidth: 30,
+            frameHeight: 52,
         });
+        this.load.image("secondary", "village/secondary.png");
 
         // bullet
-        this.load.spritesheet("bullet", "spritesheets/bullet.png", {
+        this.load.spritesheet("bullet", "quarry/shell.png", {
             frameWidth: 16,
             frameHeight: 16,
         });
-        this.load.spritesheet("gun_bullet", "spritesheets/gun_bullet.png", {
+        this.load.spritesheet("gun_bullet", "quarry/tracer.png", {
             frameWidth: 1,
             frameHeight: 40,
         });
 
-        // spark
-        this.load.spritesheet("small_spark", "spritesheets/small_spark.png", {
-            frameWidth: 15,
-            frameHeight: 15,
-        });
+        this.load.image("paddies", "village/paddies.jpg");
+        for (const key of ["blue-house", "red-house", "market", "pole", "streetlamp"]) {
+            this.load.image(key, `village/${key}.png`);
+        }
 
-        // explosions
-        this.load.spritesheet("explosions", "spritesheets/explosions.png", {
-            frameWidth: 32,
-            frameHeight: 32,
+        this.load.spritesheet("combat-fx", "village/combat-fx.png", {
+            frameWidth: 64,
+            frameHeight: 64,
         });
 
         /**
          * 효과음
          */
         this.load.audio("meat_hit", "sounds/effect/meat_hit.mp3");
+        this.load.audio("banshee", "sounds/effect/banshee.wav");
+        this.load.audio("rupture", "sounds/effect/rupture.wav");
         this.load.audio("hit", "sounds/effect/hit.mp3");
         this.load.audio("tank_idle", "sounds/effect/tank_idle.mp3");
         this.load.audio("tank_move", "sounds/effect/tank_move.mp3");
@@ -62,18 +74,24 @@ export class PreloadScene extends Scene {
     }
 
     create () {
+        createHullFrames(this.textures);
         this.add.text(20, 20, "Loading game...");
         this.scene.start("PlayingScene");
 
         /**
          * 애니메이션
          */
-        this.anims.create({
-            key: "private_anim",
-            frames: this.anims.generateFrameNumbers("private"),
-            frameRate: 12,
-            repeat: -1,
-        });
+        // 신규 시트는 이동 4장, 특수 동작 1장, 쓰러지는 동작 3장 순서다.
+        for (const stats of enemies) {
+            this.anims.create({
+                key: stats.walkAnimation,
+                frames: this.anims.generateFrameNumbers(stats.texture, {
+                    start: 0, end: stats.texture === "zombie" ? 1 : 3
+                }),
+                frameRate: stats.walkRate,
+                repeat: -1
+            });
+        }
 
         //플레이어
         this.anims.create({
@@ -106,28 +124,6 @@ export class PreloadScene extends Scene {
                 end: 0,
             }),
             frameRate: 1,
-            repeat: 0,
-        });
-
-        this.anims.create({
-            key: "small_spark_anim",
-            frames: this.anims.generateFrameNumbers("explosions", {
-                start: 237,
-                end: 240,
-            }),
-            hideOnComplete: true,
-            frameRate: 20,
-            repeat: 0,
-        });
-
-        this.anims.create({
-            key: "big_spark_anim",
-            frames: this.anims.generateFrameNumbers("explosions", {
-                start: 257,
-                end: 260,
-            }),
-            hideOnComplete: true,
-            frameRate: 20,
             repeat: 0,
         });
 

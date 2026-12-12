@@ -6,7 +6,7 @@
  *           false면 돈을 차감하지 않는다.
  */
 export const SHOP_DATA = [
-    { key: "mainAmmo", name: "주포 탄약 충전", price: 5,  apply: (p) => p.refillMainAmmo() },
-    { key: "subAmmo",  name: "보조 탄약 충전", price: 5,  apply: (p) => p.refillSubAmmo() },
-    { key: "hp",       name: "체력 회복",      price: 10, apply: (p) => p.healFull() },
+    { key: "mainAmmo", name: "주포 탄약 충전", price: 18,  apply: (p) => p.refillMainAmmo() },
+    { key: "subAmmo",  name: "보조 탄약 충전", price: 18,  apply: (p) => p.refillSubAmmo() },
+    { key: "hp",       name: "체력 회복",      price: 180, apply: (p) => p.healFull() },
 ];

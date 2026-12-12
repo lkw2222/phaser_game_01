@@ -1,0 +1,190 @@
+import { worldDepth } from "../scenes/Village";
+import DamageText from "../effects/DamageText";
+import RewardText from "../effects/RewardText";
+
+const MOVE_INTERVAL_MS = 100;
+const HIT_FLASH_MS = 80;
+
+export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
+    constructor(scene, spawn, stats) {
+        super(scene, spawn.x, spawn.y, stats.texture);
+        scene.add.existing(this);
+        scene.physics.add.existing(this);
+
+        this.stats = stats;
+        this.routes = scene.village.routes.forBody(stats);
+        this.m_hp = stats.hp;
+        this.m_canHit = true;
+        this.m_isDead = false;
+        this.killedByExplosion = false;
+        this.moveElapsedMs = 0;
+        this.attackCooldownMs = 0;
+        this.stunRemainingMs = 0;
+        this.flashRemainingMs = 0;
+        this.poseRemainingMs = 0;
+
+        this.play(stats.walkAnimation);
+        this.body.setSize(stats.bodyWidth, stats.bodyHeight);
+        this.m_shadow = scene.add.ellipse(this.x, this.y, stats.shadowWidth, stats.shadowHeight, 0x07141b, 0.65)
+            .setSmoothness(stats.shadowWidth < 60 ? 24 : 48).setDepth(2);
+        this.m_hpBar = scene.add.graphics().setDepth(20);
+        this._syncVisuals();
+
+        // 물리 충돌이 끝난 뒤 처리한다. 재시작이나 직접 제거 시에도 함께 정리한다.
+        scene.events.on("update", this.update, this);
+        this.once("destroy", () => {
+            scene.events.off("update", this.update, this);
+            this.m_shadow.destroy();
+            this.m_hpBar.destroy();
+        });
+    }
+
+    preUpdate(time, delta) {
+        if (!this.scene.m_isPaused && !this.scene.m_isGameOver) super.preUpdate(time, delta);
+    }
+
+    update(time, delta) {
+        if (!this.body || this.scene.m_isGameOver || this.scene.m_isPaused) return;
+        if (this.m_hp <= 0) {
+            this.die();
+            return;
+        }
+
+        // 웨이브 배속과 시간 이동은 개별 적의 행동 속도에 영향을 주지 않는다.
+        this._updateHitEffects(delta);
+        if (this.poseRemainingMs > 0) {
+            this.poseRemainingMs = Math.max(0, this.poseRemainingMs - delta);
+            if (!this.poseRemainingMs) {
+                this.play(this.stats.walkAnimation);
+                if (this.stunRemainingMs) this.anims.pause();
+            }
+        }
+        this.attackCooldownMs = Math.max(0, this.attackCooldownMs - delta);
+        const player = this.scene.m_player;
+        if (player?.active) this.updateBehavior(player, delta);
+        this._syncVisuals();
+    }
+
+    // 기본 행동은 장애물을 우회해 접근한 뒤 근접 공격하는 것이다.
+    updateBehavior(player, delta) {
+        this.moveElapsedMs += delta;
+        const moveDue = this.moveElapsedMs >= MOVE_INTERVAL_MS;
+        if (moveDue) this.moveElapsedMs %= MOVE_INTERVAL_MS;
+        if (!moveDue && this.attackCooldownMs > 0) return;
+
+        const inReach = Phaser.Math.Distance.BetweenPoints(this, player) <= this.stats.range
+            && this.routes.clear(this, player);
+        if (moveDue && !this.stunRemainingMs) {
+            if (inReach) this.body.setVelocity(0, 0);
+            else this.moveTowards(player);
+        }
+        if (inReach && !this.attackCooldownMs) {
+            this.attackCooldownMs = this.stats.attackIntervalMs;
+            this.attack(player);
+        }
+    }
+
+    moveTowards(player) {
+        const target = this.routes.waypoint(this, player);
+        this.scene.physics.moveToObject(this, target, this.stats.speed);
+    }
+
+    showAction(durationMs) {
+        this.setFlipX(this.scene.m_player.x < this.x);
+        this.poseRemainingMs = durationMs;
+        this.anims.stop();
+        this.setFrame(4);
+    }
+
+    attack(player) {
+        const [min, max] = this.stats.damage;
+        player.hitMelee(Phaser.Math.Between(min, max));
+    }
+
+    _syncVisuals() {
+        const footY = this.y + this.stats.footOffset;
+        this.setDepth(worldDepth(footY));
+        const sun = this.scene.dayNight.sun;
+        const length = this.stats.footOffset * sun;
+        this.m_shadow.setPosition(this.x + 2 - length, footY + length * 0.55)
+            .setRotation(-0.54 * sun).setScale(1 + 1.15 * sun, 1 + 0.34 * sun);
+        if (!this.poseRemainingMs && this.body.velocity.x !== 0) this.setFlipX(this.body.velocity.x < 0);
+
+        const visibility = this.scene.nightLighting.visibilityAt(this);
+        this.setVisible(visibility > 0.05);
+        const fade = Math.min(1, visibility * 3);
+        this.setAlpha(fade * (this.flashRemainingMs > 0 ? 0.82 : 1));
+        this.m_shadow.setVisible(this.visible).setAlpha((0.65 - 0.26 * sun) * fade);
+        const width = this.stats.hpBarWidth;
+        const bar = this.m_hpBar;
+        bar.setAlpha(visibility).setVisible(width > 0 && visibility > 0);
+        if (!bar.visible) return;
+        bar.setPosition(this.x - width / 2, footY + 5);
+        if (this.barHp === this.m_hp) return;
+        this.barHp = this.m_hp;
+        const ratio = this.m_hp / this.stats.hp;
+        bar.clear().fillStyle(0x000000, 0.55).fillRect(0, 0, width, 3);
+        bar.fillStyle(ratio <= 0.3 ? 0xff2222 : 0xe85c46, 1).fillRect(0, 0, width * ratio, 3);
+    }
+
+    hit(source, damage = source.m_dmg) {
+        if (!this.m_canHit) return;
+        this.scene.sound.play("hit", { volume: 0.5, detune: Phaser.Math.Between(-150, 150) });
+        this.m_hp = Math.max(0, this.m_hp - damage);
+        new DamageText(this.scene, this.x, this.y - this.height / 2 - 2, damage);
+        if (this.m_hp === 0) {
+            this.queueDeath(Boolean(source.m_isExplosive));
+            return;
+        }
+
+        this.stunRemainingMs = this.stats.stunMs;
+        if (this.stunRemainingMs > 0) {
+            this.body.setVelocity(0, 0);
+            this.anims.pause();
+        }
+        this.flashRemainingMs = HIT_FLASH_MS;
+        this.setTintFill(0xffe2a1);
+    }
+
+    _updateHitEffects(delta) {
+        if (this.stunRemainingMs > 0) {
+            this.stunRemainingMs = Math.max(0, this.stunRemainingMs - delta);
+            if (!this.stunRemainingMs && !this.poseRemainingMs) this.anims.resume();
+        }
+        if (this.flashRemainingMs > 0) {
+            this.flashRemainingMs = Math.max(0, this.flashRemainingMs - delta);
+            if (!this.flashRemainingMs) this.clearTint();
+        }
+    }
+
+    // 범위 피해로 그룹을 순회하는 도중에는 충돌만 끄고 제거는 update에서 한다.
+    queueDeath(explosive) {
+        this.m_hp = 0;
+        this.m_canHit = false;
+        this.killedByExplosion = explosive;
+        this.body.stop();
+        this.body.enable = false;
+    }
+
+    die() {
+        if (this.m_isDead) return;
+        this.m_isDead = true;
+        this.m_canHit = false;
+        this.onDeath();
+
+        const player = this.scene.m_player;
+        if (player?.active && !player.m_isDead) {
+            const [min, max] = this.stats.reward;
+            const reward = Phaser.Math.Between(min, max);
+            player.gainExp(this.stats.exp);
+            player.gainMoney(reward);
+            new RewardText(this.scene, this.x, this.y, reward);
+        }
+        this.scene.m_killCount++;
+        this.destroy();
+    }
+
+    onDeath() {
+        // 종류별 사망 연출이나 특수 행동만 여기서 구현한다.
+    }
+}

@@ -1,25 +1,30 @@
-import HumanEnemy from "../enemies/HumanEnemy";
+import Zombie from "../enemies/Zombie";
+import ZombieDog from "../enemies/ZombieDog";
+import GiantZombie from "../enemies/GiantZombie";
+import ExploderZombie from "../enemies/ExploderZombie";
+import ScreamerZombie from "../enemies/ScreamerZombie";
+import BossZombie from "../enemies/BossZombie";
+import { ENEMY_DATA } from "../enemies/EnemyData";
 
-export function addEnemiesEvent(scene, repeatGap, enemyType, enemyName) {
-    let timer = scene.time.addEvent({
-        delay : repeatGap,
-        callback : () => {
-            //enemy object
-            if(enemyType === "human") {
-                scene.m_enemies.add(new HumanEnemy(scene, enemyName));
-            }
-        },
-        loop : true
-    });
+const ENEMY_TYPES = {
+    zombie: Zombie, dog: ZombieDog, giant: GiantZombie,
+    exploder: ExploderZombie, screamer: ScreamerZombie
+};
 
-    scene.m_addEnemiesEvents.push(timer);
+export function spawnEnemy(scene, type) {
+    const routes = scene.village.routes.forBody(ENEMY_DATA[type] ?? ENEMY_DATA.zombie);
+    const point = routes.spawn(scene.cameras.main.worldView, scene.m_player);
+    if (!point) return false;
+    const Enemy = ENEMY_TYPES[type] ?? Zombie;
+    scene.m_enemies.add(new Enemy(scene, point));
+    return true;
 }
 
-export function removeOldestEnemiesEvent(scene) {
-    scene.m_addEnemiesEvents[0].remove();
-    scene.m_addEnemiesEvents.shift();
-}
-
-export function addEnemy(scene, enemyObj) {
-    scene.m_enemies.add(enemyObj);
+export function spawnBoss(scene, stats) {
+    const routes = scene.village.routes.forBody(stats);
+    const point = routes.spawn(scene.cameras.main.worldView, scene.m_player);
+    if (!point) return null;
+    const boss = new BossZombie(scene, point, stats);
+    scene.m_enemies.add(boss);
+    return boss;
 }

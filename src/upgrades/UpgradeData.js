@@ -1,3 +1,5 @@
+const SPLASH_RADIUS_BONUS = 0.05;
+
 /**
  * 레벨업 업그레이드 카드 정의.
  * 카드를 추가하려면 이 배열에 항목 하나만 추가하면 된다.
@@ -11,7 +13,7 @@ export const UPGRADE_DATA = [
     { key: "maxHp",       name: "최대 체력",   pct: 0.20, apply: (p) => p.upgradeMaxHp(0.20) },
     { key: "maxAmmo",     name: "최대 탄약",   pct: 0.20, apply: (p) => p.upgradeMaxAmmo(0.20) },
     { key: "bulletSpeed", name: "탄속",       pct: 0.15, apply: (p) => p.upgradeBulletSpeed(0.15) },
-    { key: "splashRadius", name: "폭발 범위",  pct: 0.20, apply: (p) => p.upgradeSplashRadius(0.20) },
+    { key: "splashRadius", name: "폭발 범위",  pct: SPLASH_RADIUS_BONUS, apply: (p) => p.upgradeSplashRadius(SPLASH_RADIUS_BONUS) },
 ];
 
 /**

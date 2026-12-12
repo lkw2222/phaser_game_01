@@ -1,0 +1,61 @@
+// WaveData의 종류 키를 사용한다. 시간은 ms, 크기와 거리는 px 단위다.
+export const ENEMY_DATA = {
+    zombie: {
+        texture: "zombie",
+        walkAnimation: "zombie_walk",
+        frameWidth: 34, frameHeight: 40, walkRate: 4,
+        bodyWidth: 20,
+        bodyHeight: 22,
+        footOffset: 17,
+        shadowWidth: 19,
+        shadowHeight: 7,
+        hpBarWidth: 26,
+
+        hp: 100,
+        speed: 25,
+        damage: [2, 3],
+        range: 50,
+        attackIntervalMs: 1000,
+        stunMs: 150,
+        exp: 2,
+        reward: [2, 4]
+    },
+    dog: {
+        texture: "dog", walkAnimation: "dog_run",
+        frameWidth: 52, frameHeight: 32, walkRate: 11,
+        bodyWidth: 24, bodyHeight: 14, footOffset: 12,
+        shadowWidth: 30, shadowHeight: 6, hpBarWidth: 22,
+        hp: 50, speed: 65, damage: [2, 4], range: 48,
+        attackIntervalMs: 800, stunMs: 150,
+        exp: 2, reward: [2, 3]
+    },
+    giant: {
+        texture: "giant", walkAnimation: "giant_walk",
+        frameWidth: 96, frameHeight: 84, walkRate: 3,
+        bodyWidth: 36, bodyHeight: 36, footOffset: 37,
+        shadowWidth: 52, shadowHeight: 13, hpBarWidth: 52,
+        hp: 500, speed: 15, damage: [10, 15], range: 64,
+        attackIntervalMs: 1500, stunMs: 80,
+        exp: 10, reward: [10, 15]
+    },
+    exploder: {
+        texture: "exploder", walkAnimation: "exploder_walk",
+        frameWidth: 68, frameHeight: 56, walkRate: 6,
+        bodyWidth: 30, bodyHeight: 28, footOffset: 24,
+        shadowWidth: 34, shadowHeight: 9, hpBarWidth: 34,
+        hp: 80, speed: 40, damage: [20, 30], range: 60,
+        attackIntervalMs: 1000, stunMs: 150,
+        fuseMs: 900, blastRadius: 100,
+        exp: 4, reward: [4, 6]
+    },
+    screamer: {
+        texture: "screamer", walkAnimation: "screamer_walk",
+        frameWidth: 64, frameHeight: 56, walkRate: 5,
+        bodyWidth: 18, bodyHeight: 22, footOffset: 24,
+        shadowWidth: 20, shadowHeight: 6, hpBarWidth: 30,
+        hp: 150, speed: 20, damage: [2, 3], range: 50,
+        attackIntervalMs: 1000, stunMs: 150,
+        screamRange: 220, screamMs: 1000, screamIntervalMs: 8000, summonCount: 3,
+        exp: 8, reward: [8, 12]
+    }
+};

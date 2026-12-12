@@ -1,5 +1,7 @@
 import Bullet from "../effects/Bullet";
 import GunBullet from "../effects/GunBullet";
+import { playObstacleImpact } from "../effects/ObstacleImpact";
+import { muzzleFlash } from "../effects/CombatEffects";
 
 /**
  * 무기 스펙 데이터
@@ -11,14 +13,14 @@ export const WEAPON_DATA = {
         soundKey : "artillery_shot",
         soundConfig : { volume: 0.8, detune: -400 },
         fireDelay : 1500, // 발사 간격(ms)
-        maxAmmo : 10 // 최대 탄약
+        maxAmmo : 30 // 기본 상태에서 양쪽 모두 연속 사용 약 45초
     },
     "machinegun" : {
         bulletClass : GunBullet,
         soundKey : "machinegun_shot",
         soundConfig : { volume: 0.7, detune: 800 },
         fireDelay : 150,
-        maxAmmo : 150
+        maxAmmo : 300
     }
 };
 
@@ -48,7 +50,22 @@ export default class Weapon {
 
         this.m_ammo--;
         this.m_sound.play();
-        new this.m_BulletClass(this.m_scene, this.m_owner, pointer);
+        pointer.updateWorldPoint(this.m_scene.cameras.main);
+        const turret = this.m_scene.m_turret;
+        turret.aimAt(pointer);
+        const heavy = this.m_name === "cannon";
+        const muzzle = heavy ? turret.muzzle() : turret.secondaryMuzzle();
+        const contact = this.m_scene.village.routes.firstContact(this.m_owner, muzzle);
+        if (contact) {
+            playObstacleImpact(this.m_scene, contact, heavy, this.m_owner.m_stats.splashRadius);
+        } else {
+            // Inside the tank silhouette the pointer can be behind the offset sprite.
+            const nearTank = Math.hypot(pointer.worldX - turret.x, pointer.worldY - turret.y) < 48;
+            const bearing = heavy || nearTank ? turret.bearing
+                : Math.atan2(pointer.worldY - muzzle.y, pointer.worldX - muzzle.x);
+            muzzleFlash(this.m_scene, muzzle, bearing, heavy);
+            new this.m_BulletClass(this.m_scene, muzzle, bearing);
+        }
         return true;
     }
 
