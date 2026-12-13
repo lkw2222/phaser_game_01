@@ -25,7 +25,7 @@ export default class Turret extends TankArmor {
     }
 
     syncMount() {
-        this.setPosition(this.player.x, this.player.y - gunHeight);
+        this.setPosition(this.player.x, this.player.y - gunHeight + this.player.chassisOffset);
         this.setDepth(worldDepth(this.player.y) + 0.0001);
     }
 

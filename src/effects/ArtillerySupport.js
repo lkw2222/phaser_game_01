@@ -4,6 +4,12 @@ import { artilleryImpact } from "./CombatEffects";
 const GOLD = 0xffd982;
 const RED = 0xff6745;
 const TAU = Math.PI * 2;
+const SHAKE_MS = 180;
+const SHAKE_STRENGTH = 0.006;
+
+function fadeShake(camera, progress) {
+    camera.shakeEffect.intensity.set(SHAKE_STRENGTH * (1 - progress));
+}
 
 function drawTarget(g, { x, y }, preview) {
     const color = preview ? GOLD : RED;
@@ -105,6 +111,10 @@ export default class ArtillerySupport {
             }, point => {
                 this.sound("impact-" + (1 + volley.index % 3), point, 0.65, Phaser.Math.FloatBetween(0.9, 1.08));
                 artilleryImpact(scene, point);
+                const camera = scene.cameras.main;
+                if (volley.isVisible(camera.worldView)) {
+                    camera.shake(SHAKE_MS, SHAKE_STRENGTH, true, fadeShake);
+                }
                 damageArea(point, scene.m_enemies.getChildren(), scene.village.routes);
             });
             if (volley.index === volley.points.length) {
@@ -126,6 +136,7 @@ export default class ArtillerySupport {
 
     pause() {
         this.cancel();
+        this.scene.cameras.main.shakeEffect.reset();
         for (const sound of this.sounds) sound.pause();
     }
 
@@ -134,6 +145,7 @@ export default class ArtillerySupport {
     }
 
     stop() {
+        this.scene.cameras.main?.shakeEffect.reset();
         this.confirm = null;
         this.volleys.length = 0;
         for (const sound of this.sounds) sound.destroy();

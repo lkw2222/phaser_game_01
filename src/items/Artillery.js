@@ -47,6 +47,14 @@ export class Volley {
         this.falling = false;
     }
 
+    // 지정 원의 중심에서 화면 사각형까지의 최단 거리로 가장자리와 모서리도 판정한다.
+    isVisible(view) {
+        const { x, y } = this.points[0];
+        const dx = Math.max(view.x - x, 0, x - (view.x + view.width));
+        const dy = Math.max(view.y - y, 0, y - (view.y + view.height));
+        return dx * dx + dy * dy <= TARGET_RADIUS ** 2;
+    }
+
     advance(delta, onFall, onImpact) {
         const point = this.points[this.index];
         if (!point) return;

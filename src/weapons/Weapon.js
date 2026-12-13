@@ -48,16 +48,26 @@ export default class Weapon {
             return false;
         }
 
-        this.m_ammo--;
-        this.m_sound.play();
+        const skills = this.m_owner.skills;
+        if (!skills.roll("saveAmmo")) this.m_ammo--;
         pointer.updateWorldPoint(this.m_scene.cameras.main);
+        this.shoot(pointer);
+        if (skills.roll("doubleShot")) {
+            const target = { worldX: pointer.worldX, worldY: pointer.worldY };
+            this.m_scene.time.delayedCall(65, () => this.shoot(target));
+        }
+        return true;
+    }
+
+    shoot(pointer) {
+        this.m_sound.play();
         const turret = this.m_scene.m_turret;
         turret.aimAt(pointer);
         const heavy = this.m_name === "cannon";
         const muzzle = heavy ? turret.muzzle() : turret.secondaryMuzzle();
         const contact = this.m_scene.village.routes.firstContact(this.m_owner, muzzle);
         if (contact) {
-            playObstacleImpact(this.m_scene, contact, heavy, this.m_owner.m_stats.splashRadius);
+            playObstacleImpact(this.m_scene, contact, heavy, this.m_owner.m_stats.splashRadius, this.m_owner);
         } else {
             // Inside the tank silhouette the pointer can be behind the offset sprite.
             const nearTank = Math.hypot(pointer.worldX - turret.x, pointer.worldY - turret.y) < 48;
@@ -66,7 +76,6 @@ export default class Weapon {
             muzzleFlash(this.m_scene, muzzle, bearing, heavy);
             new this.m_BulletClass(this.m_scene, muzzle, bearing);
         }
-        return true;
     }
 
     /**

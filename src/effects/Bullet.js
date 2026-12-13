@@ -1,4 +1,5 @@
 import { impactFlash } from "./CombatEffects";
+import { nearTargets } from "../upgrades/SkillState";
 
 export default class Bullet extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, sprite, bearing) {
@@ -30,15 +31,12 @@ export default class Bullet extends Phaser.Physics.Arcade.Sprite {
     }
 
     hit(hitTarget) {
-        const enemies = this.scene.m_enemies.getChildren();
-        for (const enemy of enemies) {
-            if (enemy === hitTarget || !enemy.active) continue;
-            const dist = Phaser.Math.Distance.Between(this.x, this.y, enemy.x, enemy.y);
-            if (dist <= this.m_splashRadius && this.scene.village.routes.clear(this, enemy)) {
-                enemy.hit(this, this.m_splashDmg);
-            }
+        const { skillEffects, m_enemies, village } = this.scene;
+        skillEffects.hit(this, hitTarget, this.m_dmg, true);
+        for (const enemy of nearTargets(this, m_enemies.getChildren(), village.routes, this.m_splashRadius)) {
+            if (enemy !== hitTarget) skillEffects.hit(this, enemy, this.m_splashDmg, false);
         }
-
+        skillEffects.ignite(this, this.m_blastScale);
         impactFlash(this.scene, hitTarget, true, this.m_blastScale);
         this.destroy();
     }

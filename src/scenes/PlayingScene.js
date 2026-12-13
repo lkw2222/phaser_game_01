@@ -1,5 +1,6 @@
 import { createVillage } from "./Village";
 import TrackMarks from "../effects/TrackMarks";
+import SpeedHud from "../effects/SpeedHud";
 import { createNightLighting } from "../effects/NightLighting";
 import { dayNightAt } from "../environment/DayNightManager";
 import { drawTracers } from "../effects/CombatEffects";
@@ -17,7 +18,9 @@ import WaveManager from "../waves/WaveManager";
 import { WAVES } from "../waves/WaveData";
 import { enableWaveDebug } from "../waves/WaveDebug";
 import Turret from "../units/Turret";
-import {UPGRADE_DATA, pickRandomUpgrades, cumulativePercent} from "../upgrades/UpgradeData";
+import { acquireUpgrade, pickRandomUpgrades } from "../upgrades/UpgradeData";
+import { showSkillMenu, showSkillSummary } from "../upgrades/SkillMenu";
+import SkillEffects from "../effects/SkillEffects";
 import {SHOP_DATA} from "../shop/ShopData";
 import SupplyDrops from "../items/SupplyDrops";
 import { itemIcon } from "../items/ItemIcon.js";
@@ -50,6 +53,7 @@ export class PlayingScene extends Scene {
         this.m_isPaused = false;
         this.m_pauseMode = null; // null | "pause" | "shop" | "levelup"
         this.m_pauseUI = [];
+        this.pendingLevels = 0;
         this.time.paused = false;
         this.tweens.resumeAll();
         this.m_killCount = 0;
@@ -81,6 +85,7 @@ export class PlayingScene extends Scene {
         this.supplies = new SupplyDrops(this);
         this.smoke = new SmokeFields(this);
         this.artillery = new ArtillerySupport(this);
+        this.skillEffects = new SkillEffects(this);
         this.itemBar = new ItemBar(this);
 
         /**
@@ -116,7 +121,7 @@ export class PlayingScene extends Scene {
         this.physics.add.collider(this.m_enemies, this.village.obstacles);
         this.physics.add.overlap(this.m_bullets, this.village.obstacles, (bullet, obstacle) => {
             const point = impactPoint(bullet.body, obstacle.body);
-            playObstacleImpact(this, point, bullet.m_isExplosive, bullet.m_blastScale);
+            playObstacleImpact(this, point, bullet.m_isExplosive, bullet.m_blastScale, bullet.start);
             bullet.destroy();
         });
 
@@ -161,14 +166,16 @@ export class PlayingScene extends Scene {
         this.physics.add.overlap(
             this.m_bullets,
             this.m_enemies,
-            (bullet, enemy) => {
-                bullet.hit(enemy);
-                enemy.hit(bullet);
-            },
+            (bullet, enemy) => bullet.hit(enemy),
             // 관통 중 같은 적과 여러 프레임 겹쳐도 한 번만 타격한다.
-            (bullet, enemy) => bullet.active && enemy.m_canHit && !bullet.hitTargets?.has(enemy),
+            (bullet, enemy) => bullet.active && enemy.m_canHit && !bullet.hitTargets?.has(enemy)
+                && !bullet.bounced?.has(enemy),
             this
         );
+
+        this.physics.add.overlap(this.m_player, this.m_enemies, (player, enemy) => {
+            if (player.skills.levels.ram && enemy.m_canHit) this.skillEffects.ram(enemy);
+        });
 
         /**
          * 에임 점선
@@ -266,6 +273,7 @@ export class PlayingScene extends Scene {
         this.m_hpText.setOrigin(0, 1);
         this.m_hpText.setScrollFactor(0);
         this.m_hpText.setDepth(100);
+        this.speedHud = new SpeedHud(this);
 
         /**
          * 처치 수 표시 UI (우측 상단, 카메라에 고정)
@@ -316,6 +324,7 @@ export class PlayingScene extends Scene {
         this.supplies.update(delta);
         this.artillery.update(pointer, delta);
         this.smoke.update(delta);
+        this.skillEffects.update(delta);
         this.trackMarks.update(this.m_player, delta);
         drawTracers(this.tracers, this.m_bullets.getChildren());
 
@@ -326,6 +335,7 @@ export class PlayingScene extends Scene {
         const distance = this.escapeZone?.distanceTo(this.m_player);
         this._updateTimeText(distance);
         this._updateHpText();
+        this.speedHud.update(this.m_player);
         this._updateKillText();
         // 보상 처리가 끝나고 레벨업 창을 닫은 뒤에만 탈출을 진행한다.
         if (this.escapeZone) {
@@ -384,6 +394,7 @@ export class PlayingScene extends Scene {
         // 루프 사운드 정지
         this.m_player.m_tankIdle.stop();
         this.m_player.m_tankMove.stop();
+        this.m_player.skidSound.stop();
 
         this._updateHpText();
         this._updateKillText();
@@ -397,6 +408,7 @@ export class PlayingScene extends Scene {
         // 처치로 레벨업하면 해당 프레임의 씬 update가 생략된다.
         this.smoke.refreshMarks();
         this.artillery.pause();
+        this.m_player.skidSound.pause();
         this.m_player.releaseMouseButtons();
         this.m_isPaused = true;
         this.m_pauseMode = mode;
@@ -425,6 +437,7 @@ export class PlayingScene extends Scene {
 
     resumeGame() {
         this.artillery.resume();
+        if (this.m_player.skidSound.isPaused) this.m_player.skidSound.resume();
         this.m_isPaused = false;
         this.m_pauseMode = null;
         this.physics.resume();
@@ -554,74 +567,7 @@ export class PlayingScene extends Scene {
     }
 
     _showPauseUI() {
-        const cx = Config.width / 2;
-        const cy = Config.height / 2;
-
-        // 반투명 배경
-        const overlay = this.add.rectangle(cx, cy, Config.width, Config.height, 0x000000, 0.5);
-        overlay.setScrollFactor(0).setDepth(200);
-
-        // 일시정지 문구
-        const title = this.add.text(cx, cy - 200, "일시정지", {
-            fontSize: "56px",
-            fontStyle: "bold",
-            color: "#ffffff",
-            stroke: "#000000",
-            strokeThickness: 6,
-        });
-        title.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-
-        // 업그레이드 현황 헤더
-        const header = this.add.text(cx, cy - 130, "─ 업그레이드 현황 ─", {
-            fontSize: "22px",
-            fontStyle: "bold",
-            color: "#ffd11a",
-            stroke: "#000000",
-            strokeThickness: 4,
-        });
-        header.setOrigin(0.5, 0).setScrollFactor(0).setDepth(201);
-
-        // 현황 목록: 이름, 횟수, 누적 효과
-        const counts = this.m_player.m_upgradeCounts;
-        const lines = UPGRADE_DATA
-            .filter((up) => (counts[up.key] || 0) > 0)
-            .map((up) => {
-                const n = counts[up.key];
-                const effect = up.summary ? up.summary(n) : `+${cumulativePercent(up.pct, n)}%`;
-                return `${up.name}   ×${n}   (${effect})`;
-            });
-        const bodyStr = lines.length ? lines.join("\n") : "아직 적용한 업그레이드가 없습니다";
-
-        const body = this.add.text(cx, cy - 90, bodyStr, {
-            fontSize: "20px",
-            fontStyle: "bold",
-            color: "#ffffff",
-            stroke: "#000000",
-            strokeThickness: 3,
-            align: "center",
-            lineSpacing: 10,
-        });
-        body.setOrigin(0.5, 0).setScrollFactor(0).setDepth(201);
-
-        // 다시시작 버튼 (목록 아래에 고정 배치)
-        const button = this.add.text(cx, Config.height - 114, "다시시작 (ESC)", {
-            fontSize: "26px",
-            fontStyle: "bold",
-            color: "#ffffff",
-            backgroundColor: "#2266cc",
-            padding: { x: 28, y: 14 },
-        });
-        button.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-        button.setInteractive({ useHandCursor: true });
-        button.on("pointerover", () => button.setBackgroundColor("#3388ee"));
-        button.on("pointerout", () => button.setBackgroundColor("#2266cc"));
-        button.on("pointerdown", (pointer, x, y, event) => {
-            // 씬의 발사 핸들러가 이어서 실행되지 않도록 전파를 막는다
-            event.stopPropagation();
-            this.resumeGame();
-        });
-
-        this.m_pauseUI = [overlay, title, header, body, button];
+        this.m_pauseUI = showSkillSummary(this);
     }
 
     _hidePauseUI() {
@@ -629,76 +575,29 @@ export class PlayingScene extends Scene {
         this.m_pauseUI = [];
     }
 
-    /**
-     * 레벨업 시 호출. 게임을 멈추고 레벨업 오버레이를 띄운다.
-     * 일시정지와 같은 freeze/resume 메커니즘을 재사용한다.
-     */
-    onLevelUp(level) {
-        if (this.m_isPaused) return;
-        this._enterPause("levelup");
-        this._showLevelUpUI(level);
+    onLevelUp(gained) {
+        this._updateLevelText();
+        this.pendingLevels += gained;
+        if (!this.m_isPaused) this._nextUpgrade();
     }
 
-    _showLevelUpUI(level) {
-        const cx = Config.width / 2;
-        const cy = Config.height / 2;
-
-        // 반투명 배경
-        const overlay = this.add.rectangle(cx, cy, Config.width, Config.height, 0x000000, 0.5);
-        overlay.setScrollFactor(0).setDepth(200);
-
-        // LEVEL UP! 문구
-        const title = this.add.text(cx, cy - 150, "LEVEL UP!", {
-            fontSize: "60px",
-            fontStyle: "bold",
-            color: "#ffd11a",
-            stroke: "#000000",
-            strokeThickness: 6,
+    _nextUpgrade() {
+        const player = this.m_player;
+        const choices = this.pendingLevels ? pickRandomUpgrades(player.m_upgradeCounts, player.unlocked) : [];
+        if (!choices.length) {
+            // 모두 만렙이어도 레벨 보상은 유지하고 빈 선택 창은 띄우지 않는다.
+            this.pendingLevels = 0;
+            if (this.m_pauseMode === "levelup") this.resumeGame();
+            return;
+        }
+        if (!this.m_isPaused) this._enterPause("levelup");
+        this._hidePauseUI();
+        const level = player.m_level - this.pendingLevels + 1;
+        this.m_pauseUI = showSkillMenu(this, level, choices, up => {
+            if (!acquireUpgrade(player, up)) return;
+            this.pendingLevels--;
+            this._nextUpgrade();
         });
-        title.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-
-        // 도달한 레벨 + 안내
-        const sub = this.add.text(cx, cy - 95, `Lv.${level}  ·  업그레이드를 선택하세요`, {
-            fontSize: "22px",
-            fontStyle: "bold",
-            color: "#ffffff",
-            stroke: "#000000",
-            strokeThickness: 4,
-        });
-        sub.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-
-        // 업그레이드 카드 3장 (랜덤)
-        const choices = pickRandomUpgrades(3);
-        const spacing = 240;
-        const startX = cx - spacing * (choices.length - 1) / 2;
-
-        const cards = choices.map((up, i) => {
-            const n = this.m_player.m_upgradeCounts[up.key] || 0;
-            const effect = up.cardText ? up.cardText(n) : `\n+${Math.round(up.pct * 100)}%`;
-            const card = this.add.text(startX + i * spacing, cy + 20, `${up.name}\n${effect}`, {
-                fontSize: "22px",
-                fontStyle: "bold",
-                color: "#ffffff",
-                backgroundColor: "#333a4d",
-                padding: { x: 16, y: 24 },
-                align: "center",
-                lineSpacing: 6,
-                fixedWidth: 180,
-            });
-            card.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-            card.setInteractive({ useHandCursor: true });
-            card.on("pointerover", () => card.setBackgroundColor("#4a5570"));
-            card.on("pointerout", () => card.setBackgroundColor("#333a4d"));
-            card.on("pointerdown", (pointer, x, y, event) => {
-                event.stopPropagation();
-                up.apply(this.m_player);
-                this.m_player.recordUpgrade(up.key);
-                this.resumeGame();
-            });
-            return card;
-        });
-
-        this.m_pauseUI = [overlay, title, sub, ...cards];
     }
 
     _updateLevelText() {

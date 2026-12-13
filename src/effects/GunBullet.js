@@ -18,7 +18,8 @@ export default class GunBullet extends Phaser.Physics.Arcade.Sprite {
         const stats = scene.m_player.m_stats;
         this.m_dmg = Math.round(12 * stats.damage);
         this.m_speed = 400 * stats.bulletSpeed;
-        this.m_pierce = rollSubPierce(stats.subPierce);
+        const chance = scene.m_player.skills.value("pierce");
+        this.m_pierce = rollSubPierce(stats.subPierce, Math.random(), chance ? chance / 100 : undefined);
         if (this.m_pierce > 0) this.hitTargets = new Set();
         this.m_type = "bullet";
 
@@ -29,6 +30,8 @@ export default class GunBullet extends Phaser.Physics.Arcade.Sprite {
     }
 
     hit(hitTarget) {
+        this.scene.skillEffects.hit(this, hitTarget, this.m_dmg, true);
+        if (this.hitTargets?.size === 0) this.scene.skillEffects.bounce(this, hitTarget);
         impactFlash(this.scene, hitTarget, false);
         if (this.hitTargets && this.hitTargets.size < this.m_pierce) {
             this.hitTargets.add(hitTarget);

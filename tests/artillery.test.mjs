@@ -46,6 +46,21 @@ test("발마다 낙하 후 폭발하고 긴 프레임에도 동시 폭발하지 
     assert.deepEqual(events, Array(10).fill(["fall", "hit"]).flat());
 });
 
+test("포격 원이 화면에 일부만 보여도 흔들고 모서리 바깥은 제외한다", () => {
+    const volley = new Volley(planStrikes(center, bounds));
+    const view = { x: 200, y: 200, width: 1024, height: 768 };
+    assert.equal(volley.isVisible(view), true);
+    view.x = center.x + TARGET_RADIUS - 1;
+    assert.equal(volley.isVisible(view), true);
+    view.x += 2;
+    assert.equal(volley.isVisible(view), false);
+    view.x = center.x + 120;
+    view.y = center.y + 120;
+    assert.equal(volley.isVisible(view), false);
+    view.y = center.y + 100;
+    assert.equal(volley.isVisible(view), true);
+});
+
 test("폭발마다 범위 안의 살아 있는 적에게만 100 피해를 주며 장애물을 통과하지 않는다", () => {
     const enemies = [0, IMPACT_RADIUS, IMPACT_RADIUS + 1, 30, 10].map(dx => ({
         x: center.x + dx, y: center.y, active: true, m_canHit: true, hp: 300,

@@ -4,8 +4,8 @@ const SUB_PIERCE_CHANCE = 0.10;
 const pierceChanceText = `${Math.round(SUB_PIERCE_CHANCE * 100)}%`;
 
 // 발사할 때 한 번만 판정하고, 성공하면 스킬 레벨만큼 적을 통과한다.
-export function rollSubPierce(level, roll = Math.random()) {
-    return roll < SUB_PIERCE_CHANCE ? level : 0;
+export function rollSubPierce(level, roll = Math.random(), chance = SUB_PIERCE_CHANCE) {
+    return roll < chance ? level : 0;
 }
 
 /**
@@ -26,17 +26,76 @@ export const UPGRADE_DATA = [
     {
         key: "subPierce", name: "보조무기 관통",
         apply: (p) => p.upgradeSubPierce(),
-        cardText: (n) => `확률 ${pierceChanceText}\n${n} → ${n + 1}마리`,
+        cardText: (n, chance) => `확률 ${chance ? chance + "%" : pierceChanceText}\n${n} → ${n + 1}마리`,
         summary: (n) => `${pierceChanceText} 확률로 ${n}마리 관통`
     },
 ];
 
-/**
- * 업그레이드 목록에서 중복 없이 count개를 랜덤으로 뽑는다.
- * (원본 배열은 건드리지 않도록 복사본을 섞는다)
- */
-export function pickRandomUpgrades(count) {
-    return Phaser.Utils.Array.Shuffle([...UPGRADE_DATA]).slice(0, count);
+export const BASIC_MAX = 5;
+export const UNLOCK_AT = 3;
+export const ADVANCED_MAX = 3;
+export const BRANCH_LIMIT = 4;
+
+// 카드, ESC 요약, 전투 판정 모두 같은 레벨별 수치를 사용한다.
+function skill(parent, name, values, describe) {
+    return { parent, name, values, describe };
+}
+
+export const SKILLS = {
+    critical: skill("damage", "치명타", [20, 25, 30], v => `${v}% 확률로\n피해 2배`),
+    execute: skill("damage", "처형자", [60, 80, 100], v => `체력 30% 이하인 적에게\n피해 +${v}%`),
+    frenzy: skill("fireRate", "광폭화", [50, 65, 80], v => `20마리 처치마다 5초간\n공격 속도 +${v}%`),
+    doubleShot: skill("fireRate", "추가 공격", [15, 20, 25], v => `${v}% 확률로 탄약 소모 없이\n한 발 더 발사`),
+    ram: skill("moveSpeed", "돌파", [60, 90, 120], v => `최고 속도 80% 이상에서\n충돌 피해 ${v} · 밀쳐내기`),
+    evade: skill("moveSpeed", "긴급 기동", [50, 65, 80], v => `피격 후 3초간 이동·선회\n+${v}% · 재사용 10초`),
+    repair: skill("maxHp", "자동 수리", [2, 3, 4], v => `5초간 무피격 시\n초당 최대 체력 ${v}% 회복`),
+    armor: skill("maxHp", "철벽", [20, 25, 30], v => `받는 피해 ${v}% 감소`),
+    saveAmmo: skill("maxAmmo", "탄약 절약", [25, 35, 45], v => `${v}% 확률로\n탄약 소모 없음`),
+    supply: skill("maxAmmo", "긴급 보급", [30, 40, 50], v => `잔탄 10% 이하 시 양쪽 탄약\n${v}% 회복 · 재사용 60초`),
+    range: skill("bulletSpeed", "장거리 특화", [50, 65, 80], v => `이동 거리에 따라 피해 증가\n400px에서 최대 +${v}%`),
+    instant: skill("bulletSpeed", "즉사", [1, 2, 3], v => `직격 시 ${v}% 확률로 즉사\n보스는 피해 3배`),
+    chain: skill("splashRadius", "연쇄 폭발", [20, 30, 40], v => `주포 폭발로 처치 시 ${v}%\n확률로 재폭발 · 최대 3회`),
+    fire: skill("splashRadius", "백린탄", [10, 15, 20], (v, n) => `주포 착탄 지점에 ${n + 2}초간\n화염 지대 · 초당 피해 ${v}`),
+    pierce: skill("subPierce", "관통 강화", [35, 45, 55], v => `보조무기 관통 확률을\n${v}%로 증가`),
+    bounce: skill("subPierce", "도비탄", [70, 80, 90], (v, n) => `첫 관통 시 주변 ${n + 2}마리에게\n공격력의 ${v}% 피해`)
+};
+export const ADVANCED = Object.entries(SKILLS).map(([key, data]) => ({
+    key, ...data, summary: n => data.describe(data.values[n - 1], n)
+}));
+
+export function branches(counts) {
+    return ADVANCED.filter(up => counts[up.key]);
+}
+
+export function availableUpgrades(counts) {
+    const owned = branches(counts);
+    const basic = UPGRADE_DATA.filter(up => (counts[up.key] || 0) < BASIC_MAX);
+    const advanced = ADVANCED.filter(up => {
+        if (counts[up.key]) return counts[up.key] < ADVANCED_MAX;
+        return counts[up.parent] >= UNLOCK_AT && owned.length < BRANCH_LIMIT
+            && !owned.some(other => other.parent === up.parent);
+    });
+    return [...basic, ...advanced];
+}
+
+export function pickRandomUpgrades(counts, unlocked, random = Math.random) {
+    const pool = availableUpgrades(counts);
+    for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    // 해금 직후에는 두 갈래를 함께 보여 줘서 선택 전에 서로 비교할 수 있다.
+    if (unlocked) pool.sort((a, b) => Number(b.parent === unlocked) - Number(a.parent === unlocked));
+    return pool.slice(0, 3);
+}
+
+export function acquireUpgrade(player, up) {
+    const counts = player.m_upgradeCounts;
+    if (!availableUpgrades(counts).includes(up)) return false;
+    up.apply?.(player);
+    counts[up.key] = (counts[up.key] || 0) + 1;
+    player.unlocked = !up.parent && counts[up.key] === UNLOCK_AT ? up.key : null;
+    return true;
 }
 
 /**

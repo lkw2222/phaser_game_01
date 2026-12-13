@@ -10,9 +10,14 @@ export function impactPoint(body, obstacle) {
     };
 }
 
-export function playObstacleImpact(scene, point, heavy, scale = 1) {
+export function playObstacleImpact(scene, point, heavy, scale = 1, origin) {
     const { x, y } = point;
     impactFlash(scene, point, heavy, scale);
+    if (heavy && origin && scene.m_player.skills.levels.fire) {
+        // 충돌면 위에서 시야 검사를 시작하면 모든 방향이 막히므로 입사 방향으로 조금 옮긴다.
+        const angle = Math.atan2(origin.y - y, origin.x - x);
+        scene.skillEffects.ignite({ x: x + Math.cos(angle) * 2, y: y + Math.sin(angle) * 2 }, scale);
+    }
     scene.sound.play("hit", { volume: heavy ? 0.45 : 0.17, detune: heavy ? -650 : 280 });
 
     const debris = scene.add.graphics({ x, y }).setDepth(51);

@@ -30,6 +30,18 @@ const buildings = [
     ["blue-house", 2380, 2468], ["red-house", 2820, 2468], ["blue-house", 1490, 2848]
 ];
 
+// 도로, 자갈 갓길·마당, 논밭 순으로 미끄러짐이 커진다.
+export function surfaceSlide(x, y) {
+    if (onRoad(x, y)) return 0.7;
+    if (roads.some(road => Math.abs(y - road) <= 76) || lanes.some(lane => Math.abs(x - lane) <= 62)) return 1;
+    for (const [, bx, by] of buildings) {
+        if (Math.abs(x - bx) > 122) continue;
+        const road = roads.find(r => Math.abs(r - by) < 340);
+        if (y >= Math.min(by - 104, road) && y <= Math.max(by + 24, road)) return 1;
+    }
+    return 1.3;
+}
+
 // Bake gravel, worn road markings and yards once, at two world pixels per texel.
 function drawGround(scene, width, height) {
     if (!scene.textures.exists("village-ground")) {

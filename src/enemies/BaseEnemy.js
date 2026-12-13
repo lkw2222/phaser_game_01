@@ -57,6 +57,13 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
 
         // 웨이브 배속과 시간 이동은 개별 적의 행동 속도에 영향을 주지 않는다.
         this._updateHitEffects(delta);
+        if (this.ramCooldown) this.ramCooldown = Math.max(0, this.ramCooldown - delta);
+        if (this.pushMs) {
+            this.pushMs = Math.max(0, this.pushMs - delta);
+            if (!this.pushMs) this.body.stop();
+            this._syncVisuals();
+            return;
+        }
         if (this.poseRemainingMs > 0) {
             this.poseRemainingMs = Math.max(0, this.poseRemainingMs - delta);
             if (!this.poseRemainingMs) {
@@ -168,13 +175,19 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
 
     hit(source, damage = source.m_dmg) {
         if (!this.m_canHit) return;
-        if (!source.m_isSmoke && !source.m_isArtillery) {
+        if (!source.m_isSmoke && !source.m_isArtillery && !source.fire) {
             this.scene.sound.play("hit", { volume: 0.5, detune: Phaser.Math.Between(-150, 150) });
         }
         this.m_hp = Math.max(0, this.m_hp - damage);
         if (!source.m_isSmoke || this.visible) {
             const text = new DamageText(this.scene, this.x, this.y - this.height / 2 - 2, damage);
             if (source.m_isSmoke) text.setColor(this.smoke.burnMs ? "#ffaf64" : "#bcff78");
+            if (source.fire) text.setColor("#ffb761");
+            if (source.critical) text.setColor("#ff6657").setFontSize(23);
+            if (source.instant) {
+                text.setText("☠ INSTANT KILL").setColor("#ff6359").setFontSize(20);
+                this.scene.sound.play("meat_hit", { rate: 0.75, volume: 0.55 });
+            }
         }
         if (this.m_hp === 0) {
             this.killedByArtillery = source.m_isArtillery;
@@ -183,7 +196,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         }
 
         // 지속 피해는 별도 경직을 주지 않는다.
-        if (source.m_isSmoke) return;
+        if (source.m_isSmoke || source.fire) return;
         this.stunRemainingMs = this.stats.stunMs;
         if (this.stunRemainingMs > 0) {
             this.body.setVelocity(0, 0);
@@ -223,6 +236,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         if (player?.active && !player.m_isDead) {
             const [min, max] = this.stats.reward;
             const reward = Phaser.Math.Between(min, max);
+            player.skills.onKill();
             player.gainExp(this.stats.exp);
             player.gainMoney(reward);
             this.scene.supplies.drop(this.x, this.y);

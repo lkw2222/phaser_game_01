@@ -1,12 +1,13 @@
-import { worldDepth } from "../scenes/Village";
+import { surfaceSlide, worldDepth } from "../scenes/Village";
 import { TankArmor, PITCH, deckHeight, modelHeading } from "./TankArmor";
 import { DriveLights } from "../effects/DriveLights";
 import {mouseLeftButtonClicked, mouseRightButtonClicked} from "../utils/mouseManager";
 import DamageText from "../effects/DamageText";
 import Weapon from "../weapons/Weapon";
 import { requiredExp } from "../upgrades/Progression";
+import SkillState from "../upgrades/SkillState";
 import { impactFlash } from "../effects/CombatEffects";
-import { shouldStopOnContact } from "./Movement";
+import { BASE_TURN_RATE, Drive, shouldStopOnContact, speedPercent } from "./Movement";
 
 // Canvas에서도 차체 무늬가 남지 않도록 프레임의 알파만 복사한다.
 function createHullShadow(scene) {
@@ -41,6 +42,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_tankMove = scene.sound.add("tank_move");
         this.m_tankMove.loop = true;
         this.m_tankMove.volume = 0.2;
+        this.skidSound = scene.sound.add("track_skid", { volume: 0.35 });
+        this.once("destroy", () => this.skidSound.destroy());
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
@@ -52,15 +55,17 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.setAngle(28);
         this.armor = new TankArmor(scene, false);
         this.driveLights = new DriveLights(this.armor, PITCH, deckHeight);
-        this.m_currentSpeed = 0;
-        this.m_braking = false;
+        this.drive = new Drive();
+        this.bounceMs = 0;
+        this.chassisOffset = 0;
         const shadowImage = createHullShadow(scene);
         this.m_shadow = scene.add.container(x + 5, y + 4, [shadowImage])
             .setScale(1.55, 0.85).setAlpha(0.65).setDepth(2);
         const syncArmor = () => {
-            this.armor.setPosition(this.x, this.y - deckHeight).setDepth(worldDepth(this.y)).setAlpha(this.alpha);
+            this.armor.setPosition(this.x, this.y - deckHeight + this.chassisOffset)
+                .setDepth(worldDepth(this.y)).setAlpha(this.alpha);
             this.armor.draw(this.rotation, this.frame.name);
-            this.driveLights.update(this.rotation, scene.dayNight.lamp, this.m_braking, this.m_currentSpeed < 0);
+            this.driveLights.update(this.rotation, scene.dayNight.lamp, this.drive.braking, this.m_currentSpeed < 0);
             const sun = scene.dayNight.sun;
             this.m_shadow.setPosition(this.x + 5 - 24 * sun, this.y + 4 + 10 * sun)
                 .setScale(1.55 + 0.65 * sun, 0.85 + 0.22 * sun).setAlpha(0.65 - 0.14 * sun);
@@ -83,14 +88,12 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * m_currentSpeed : 현재속도
          * m_maxSpeed : 최대속도
          * m_minSpeed : 최소속도
-         * m_accelation : 가속 수치
          * m_isMove : 이동 여부
          */
         this.m_followers = scene.add.group();
         this.m_maxSpeed = 100;
         this.m_minSpeed = -50;
-        this.m_turnSpeed = 34.5; // 초당 회전 각도
-        this.m_accelation = 5;
+        this.m_turnSpeed = BASE_TURN_RATE;
         this.m_isMove = false;
 
         /**
@@ -151,6 +154,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * 업그레이드 적용 횟수 (key → 횟수). ESC 화면에서 현황 표시에 사용.
          */
         this.m_upgradeCounts = {};
+        this.skills = new SkillState(this);
 
         this.m_isDead = false;
 
@@ -173,9 +177,12 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         });
     }
 
-    update() {
+    update(time, delta) {
         if (this.scene.m_isGameOver || this.scene.m_isPaused) return;
-        this.move(this.scene);
+        this.skills.advance(delta);
+        if (this.m_leftWhilePressing) this.m_leftWhilePressing.delay = this.mainDelay;
+        if (this.m_rightWhilePressing) this.m_rightWhilePressing.delay = this.subDelay;
+        this.move(this.scene, delta);
         this.setDepth(worldDepth(this.y));
         this._drawHpBar();
     }
@@ -200,61 +207,54 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         bar.fillRect(x, y, barW * ratio, barH);
     }
 
-    move(scene) {
+    get m_currentSpeed() {
+        return this.drive.speed;
+    }
+
+    get speedPercent() {
+        return speedPercent(this.m_currentSpeed, this.m_maxSpeed, this.m_minSpeed);
+    }
+
+    get canRam() {
+        return this.skills.levels.ram && this.m_currentSpeed > 0 && this.speedPercent >= 80;
+    }
+
+    move(scene, delta) {
         const { blocked, velocity } = this.body;
-        this.scene.physics.velocityFromAngle(this.angle - 90, this.m_currentSpeed, velocity);
-        if (shouldStopOnContact(blocked, velocity)) {
-            this.m_currentSpeed = 0;
-            velocity.set(0, 0);
-        }
-
         const keys = scene.m_cursorKeys;
-        this.m_braking = keys.spaceBar.isDown ||
-            (this.m_currentSpeed > 0 && keys.down.isDown) ||
-            (this.m_currentSpeed < 0 && keys.up.isDown);
-
-        /**
-         * 가속
-         */
-        if (scene.m_cursorKeys.up.isDown) {
-            if(this.m_maxSpeed > this.m_currentSpeed) {
-                this.m_currentSpeed = Math.min(this.m_maxSpeed, this.m_currentSpeed + this.m_accelation);
-            }
+        const factor = this.skills.movement;
+        const wasDrifting = this.drive.drifting;
+        const surface = surfaceSlide(this.x, this.y);
+        const control = (1 + 0.05 * (this.m_upgradeCounts.moveSpeed || 0)) *
+            (this.m_turnSpeed / BASE_TURN_RATE) * factor;
+        this.drive.update(delta, {
+            forward: keys.up.isDown, reverse: keys.down.isDown, brake: keys.spaceBar.isDown,
+            turn: Number(keys.right.isDown) - Number(keys.left.isDown),
+            heading: this.angle, max: this.m_maxSpeed, min: this.m_minSpeed,
+            turnRate: this.m_turnSpeed * factor, slide: surface / control
+        });
+        scene.physics.velocityFromAngle(this.drive.travelAngle - 90, this.m_currentSpeed * factor, velocity);
+        // 정지하면 Arcade가 다음 프레임에 blocked를 해제한다. 같은 면으로 계속
+        // 가속할 때 계기판과 엔진음이 깜박이지 않도록 출발할 때까지 접촉면을 기억한다.
+        if (shouldStopOnContact(blocked, velocity)) this.stopFace = { ...blocked };
+        if (this.stopFace && shouldStopOnContact(this.stopFace, velocity)) {
+            if (Math.abs(this.m_currentSpeed) >= this.m_maxSpeed * 0.7) this.bounceMs = 170;
+            if (wasDrifting) this.skidSound.stop();
+            this.drive.stop(this.angle);
+            velocity.set(0, 0);
+        } else if (this.m_currentSpeed !== 0) {
+            this.stopFace = null;
         }
 
-        /**
-         * 감속
-         */
-        if (scene.m_cursorKeys.down.isDown) {
-            if(this.m_minSpeed < this.m_currentSpeed) {
-                this.m_currentSpeed = Math.max(this.m_minSpeed, this.m_currentSpeed - this.m_accelation);
-            }
+        this.setAngularVelocity(this.drive.turnRate);
+        if (this.drive.drifting && !wasDrifting) {
+            this.skidSound.play({ rate: surface < 1 ? 1.12 : 0.91 });
+            this.bounceMs = 130;
         }
+        this.bounceMs = Math.max(0, this.bounceMs - delta);
+        this.chassisOffset = 2 * Math.sin(this.bounceMs * 0.095) * this.bounceMs / 170;
 
-        /**
-         * 브레이크
-         */
-        if(scene.m_cursorKeys.spaceBar.isDown) {
-            if(this.m_currentSpeed > 0) {
-                this.m_currentSpeed -= this.m_accelation;
-                if(this.m_currentSpeed <= 0) {
-                    this.m_currentSpeed = 0;
-                }
-            } else if(this.m_currentSpeed < 0) {
-                this.m_currentSpeed += this.m_accelation;
-                if(this.m_currentSpeed >= 0) {
-                    this.m_currentSpeed = 0;
-                }
-            }
-        }
-
-        /**
-         * 방향전환
-         */
-        const turn = keys.left.isDown ? -1 : keys.right.isDown ? 1 : 0;
-        this.setAngularVelocity(turn * this.m_turnSpeed);
-
-        if(this.m_currentSpeed === 0) {
+        if (!this.m_currentSpeed && !this.drive.turnRate) {
             if(this.m_isMove) {
                 this.play("player_idle_anim");
                 this.m_tankMove.stop();
@@ -269,6 +269,9 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         }
 
     }
+
+    get mainDelay() { return Math.max(50, this.m_leftDelay / this.skills.fireRate); }
+    get subDelay() { return Math.max(50, this.m_rightDelay / this.skills.fireRate); }
 
     mainFire() {
         this.m_mainWeapon.fire(this.scene.input.activePointer);
@@ -286,27 +289,27 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
             this.subFire();
             this.m_rightWhilePressing = scene.time.addEvent({
-                delay : this.m_rightDelay,
+                delay : this.subDelay,
                 callback : () => {
                     this.subFire();
                 },
                 loop : true
             });
 
-            mouseRightButtonClicked(scene, this, this.m_rightDelay);
+            mouseRightButtonClicked(scene, this, this.subDelay);
         } else if (button === 0) {
             if (!this.m_leftClick || this.m_leftWhilePressing) return;
 
             this.mainFire();
             this.m_leftWhilePressing = scene.time.addEvent({
-                delay : this.m_leftDelay,
+                delay : this.mainDelay,
                 callback : () => {
                     this.mainFire();
                 },
                 loop : true
             });
 
-            mouseLeftButtonClicked(scene, this, this.m_leftDelay);
+            mouseLeftButtonClicked(scene, this, this.mainDelay);
         }
     }
 
@@ -337,6 +340,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
     hit(dmg) {
         if (this.m_isDead) return;
+        dmg = this.skills.onHit(dmg);
+        if (!dmg) return;
 
         this.m_playerHit.play();
         this.m_hp = Math.max(0, this.m_hp - dmg);
@@ -393,17 +398,13 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_exp += amount;
 
         // 한 번에 여러 레벨이 오를 수 있으므로 while 사용
-        let leveledUp = false;
+        const before = this.m_level;
         while (this.m_exp >= this.m_maxExp) {
             this.m_exp -= this.m_maxExp;
             this.levelUp();
-            leveledUp = true;
         }
 
-        // 모든 레벨업 처리 후 최종 레벨로 한 번만 알린다
-        if (leveledUp) {
-            this.scene.onLevelUp(this.m_level);
-        }
+        if (this.m_level > before) this.scene.onLevelUp(this.m_level - before);
     }
 
     levelUp() {
@@ -419,10 +420,6 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     /* ===== 업그레이드 ===== */
-
-    recordUpgrade(key) {
-        this.m_upgradeCounts[key] = (this.m_upgradeCounts[key] || 0) + 1;
-    }
 
     upgradeDamage(pct) {
         this.m_stats.damage *= (1 + pct);

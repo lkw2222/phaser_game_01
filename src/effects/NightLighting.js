@@ -141,7 +141,7 @@ export function createNightLighting(scene, player, lamps) {
 
     const blasts = new Set();
     let dirty = true;
-    function illuminateBlast(x, y, scale = 1) {
+    function illuminateBlast(x, y, scale = 1, holdMs = 160) {
         if (!scene.dayNight.blast) return;
         // Store the impact position, even when the target keeps moving or dies.
         const blast = { x, y, radius: BLAST_RADIUS * scale, intensity: 1 };
@@ -150,7 +150,7 @@ export function createNightLighting(scene, player, lamps) {
         scene.tweens.add({
             targets: blast,
             intensity: 0,
-            delay: 160,
+            delay: holdMs,
             duration: 840,
             ease: "Sine.easeInOut",
             onUpdate: () => { dirty = true; },
