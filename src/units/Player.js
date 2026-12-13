@@ -6,6 +6,7 @@ import DamageText from "../effects/DamageText";
 import Weapon from "../weapons/Weapon";
 import { requiredExp } from "../upgrades/Progression";
 import { impactFlash } from "../effects/CombatEffects";
+import { shouldStopOnContact } from "./Movement";
 
 // Canvas에서도 차체 무늬가 남지 않도록 프레임의 알파만 복사한다.
 function createHullShadow(scene) {
@@ -74,7 +75,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         });
         this.setOrigin(0.5, 0.5);
         this.scale = 1.5;
-        this.body.setSize(40, 36);
+        // 원본에서 각 변을 2px씩 안으로 옮기면 월드 좌표에서 3px씩 여유가 생긴다.
+        this.body.setSize(36, 32);
 
         /**
          * 이동 설정
@@ -87,6 +89,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_followers = scene.add.group();
         this.m_maxSpeed = 100;
         this.m_minSpeed = -50;
+        this.m_turnSpeed = 34.5; // 초당 회전 각도
         this.m_accelation = 5;
         this.m_isMove = false;
 
@@ -116,7 +119,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         /**
          * HP 설정
          */
-        this.m_maxHp = 300;
+        this.m_maxHp = 150;
         this.m_hp = this.m_maxHp;
         this.m_recentMeleeDamage = 0;
 
@@ -134,13 +137,14 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_money = 0;
 
         /**
-         * 능력치 배수 (탄환이 발사 시점에 읽는 값)
+         * 탄환이 발사 시점에 읽는 능력치
          * 나머지 능력치(HP·이동속도·탄약·공격속도)는 해당 값을 직접 갱신한다.
          */
         this.m_stats = {
             damage: 1.0,
             bulletSpeed: 1.0,
             splashRadius: 1.0, // 범위공격(주포) 전용
+            subPierce: 0, // 보조무기 관통 발동 시 통과할 수 있는 적 수
         };
 
         /**
@@ -197,12 +201,13 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     move(scene) {
-        const { blocked } = this.body;
-        if (blocked.up || blocked.down || blocked.left || blocked.right) {
+        const { blocked, velocity } = this.body;
+        this.scene.physics.velocityFromAngle(this.angle - 90, this.m_currentSpeed, velocity);
+        if (shouldStopOnContact(blocked, velocity)) {
             this.m_currentSpeed = 0;
+            velocity.set(0, 0);
         }
 
-        this.scene.physics.velocityFromAngle(this.angle-90, this.m_currentSpeed, this.body.velocity);
         const keys = scene.m_cursorKeys;
         this.m_braking = keys.spaceBar.isDown ||
             (this.m_currentSpeed > 0 && keys.down.isDown) ||
@@ -213,7 +218,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          */
         if (scene.m_cursorKeys.up.isDown) {
             if(this.m_maxSpeed > this.m_currentSpeed) {
-                this.m_currentSpeed += this.m_accelation;
+                this.m_currentSpeed = Math.min(this.m_maxSpeed, this.m_currentSpeed + this.m_accelation);
             }
         }
 
@@ -222,7 +227,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          */
         if (scene.m_cursorKeys.down.isDown) {
             if(this.m_minSpeed < this.m_currentSpeed) {
-                this.m_currentSpeed -= this.m_accelation;
+                this.m_currentSpeed = Math.max(this.m_minSpeed, this.m_currentSpeed - this.m_accelation);
             }
         }
 
@@ -246,13 +251,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         /**
          * 방향전환
          */
-        this.setAngularVelocity(0);
-        if (scene.m_cursorKeys.right.isDown) {
-            this.setAngularVelocity(30);
-        }
-        if (scene.m_cursorKeys.left.isDown) {
-            this.setAngularVelocity(-30);
-        }
+        const turn = keys.left.isDown ? -1 : keys.right.isDown ? 1 : 0;
+        this.setAngularVelocity(turn * this.m_turnSpeed);
 
         if(this.m_currentSpeed === 0) {
             if(this.m_isMove) {
@@ -282,7 +282,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         const button = pointer.event.button; // 0: 좌클릭, 2: 우클릭
 
         if (button === 2) {
-            if(!this.m_rightClick) return;
+            if (!this.m_rightClick || this.m_rightWhilePressing) return;
 
             this.subFire();
             this.m_rightWhilePressing = scene.time.addEvent({
@@ -295,7 +295,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
             mouseRightButtonClicked(scene, this, this.m_rightDelay);
         } else if (button === 0) {
-            if(!this.m_leftClick) return;
+            if (!this.m_leftClick || this.m_leftWhilePressing) return;
 
             this.mainFire();
             this.m_leftWhilePressing = scene.time.addEvent({
@@ -310,15 +310,14 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         }
     }
 
-    mouseButtonUp(pointer) {
-        const button = pointer.event.button; // 0: 좌클릭, 2: 우클릭
-
-        if (button === 0 && this.m_leftWhilePressing !== null) {
+    // buttons는 현재 눌린 버튼의 비트 마스크다. 인자가 없으면 양쪽 모두 중지한다.
+    releaseMouseButtons(buttons = 0) {
+        if (!(buttons & 1) && this.m_leftWhilePressing) {
             this.m_leftWhilePressing.remove();
             this.m_leftWhilePressing = null;
         }
 
-        if (button === 2 && this.m_rightWhilePressing !== null) {
+        if (!(buttons & 2) && this.m_rightWhilePressing) {
             this.m_rightWhilePressing.remove();
             this.m_rightWhilePressing = null;
         }
@@ -376,7 +375,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_money -= amount;
     }
 
-    /* ===== 상점 효과 (효과가 있으면 true, 이미 가득이면 false) ===== */
+    /* ===== 상점과 보급 상자의 탄약 충전 ===== */
 
     refillMainAmmo() {
         if (this.m_mainWeapon.m_ammo >= this.m_mainWeapon.m_maxAmmo) return false;
@@ -387,12 +386,6 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     refillSubAmmo() {
         if (this.m_subWeapon.m_ammo >= this.m_subWeapon.m_maxAmmo) return false;
         this.m_subWeapon.addAmmo(this.m_subWeapon.m_maxAmmo);
-        return true;
-    }
-
-    healFull() {
-        if (this.m_hp >= this.m_maxHp) return false;
-        this.m_hp = this.m_maxHp;
         return true;
     }
 
@@ -425,7 +418,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_subWeapon.addAmmo(this.m_subWeapon.m_maxAmmo);
     }
 
-    /* ===== 업그레이드 (퍼센트 배수, 양쪽 무기 공통 적용) ===== */
+    /* ===== 업그레이드 ===== */
 
     recordUpgrade(key) {
         this.m_upgradeCounts[key] = (this.m_upgradeCounts[key] || 0) + 1;
@@ -443,8 +436,13 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.m_stats.splashRadius *= (1 + pct);
     }
 
+    upgradeSubPierce() {
+        this.m_stats.subPierce++;
+    }
+
     upgradeMoveSpeed(pct) {
         this.m_maxSpeed = Math.round(this.m_maxSpeed * (1 + pct));
+        this.m_turnSpeed *= 1 + pct;
     }
 
     upgradeMaxHp(pct) {

@@ -10,6 +10,8 @@ export default class Zombie extends BaseEnemy {
     onDeath() {
         if (this.killedByExplosion) scatterParts(this);
         else fallDown(this);
-        this.scene.sound.play("meat_hit", { volume: 0.7, detune: -200, rate: 1.5 });
+        if (!this.killedByArtillery) {
+            this.scene.sound.play("meat_hit", { volume: 0.7, detune: -200, rate: 1.5 });
+        }
     }
 }

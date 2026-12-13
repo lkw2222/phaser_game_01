@@ -47,9 +47,9 @@ test("소환과 생성 상한을 제외한 기준 성장 곡선은 보스 직전
     assert.deepEqual(levels, [9, 13, 17]);
 });
 
-test("첫 보스 보상으로 두 보급을 함께 살 수 있고 체력 회복은 더 비싸다", () => {
-    const prices = Object.fromEntries(SHOP_DATA.map(item => [item.key, item.price]));
-    assert.equal(prices.mainAmmo, prices.subAmmo);
-    assert.ok(prices.mainAmmo + prices.subAmmo <= BOSSES[0].reward[0]);
-    assert.ok(prices.hp > BOSSES[0].reward[0]);
+test("상점의 탄약 충전과 체력 30% 회복 가격을 유지한다", () => {
+    assert.deepEqual(SHOP_DATA.filter(item => !item.smoke && !item.targeted).map(({ key, name, price }) => [key, name, price]), [
+        ["ammo", "탄약 충전", 300],
+        ["hp", "체력 30% 회복", 540]
+    ]);
 });

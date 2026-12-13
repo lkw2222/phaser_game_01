@@ -1,6 +1,7 @@
 import { worldDepth } from "../scenes/Village";
 import DamageText from "../effects/DamageText";
 import RewardText from "../effects/RewardText";
+import { SmokeStatus } from "../items/Smoke";
 
 const MOVE_INTERVAL_MS = 100;
 const HIT_FLASH_MS = 80;
@@ -22,6 +23,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         this.stunRemainingMs = 0;
         this.flashRemainingMs = 0;
         this.poseRemainingMs = 0;
+        this.smoke = new SmokeStatus();
 
         this.play(stats.walkAnimation);
         this.body.setSize(stats.bodyWidth, stats.bodyHeight);
@@ -45,6 +47,9 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
 
     update(time, delta) {
         if (!this.body || this.scene.m_isGameOver || this.scene.m_isPaused) return;
+        if (this.m_canHit && (this.scene.smoke.fields.length || this.inSmoke)) {
+            this.updateSmoke(delta);
+        }
         if (this.m_hp <= 0) {
             this.die();
             return;
@@ -65,11 +70,41 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         this._syncVisuals();
     }
 
+    updateSmoke(delta) {
+        const status = this.smoke;
+        const previous = status.control;
+        const wasSlowed = status.slowed;
+        const fields = this.scene.smoke.fields;
+        const damage = status.update(fields, this, delta);
+        this.inSmoke = fields.length > 0 || status.burnMs > 0;
+        if (damage) this.hit({ m_isSmoke: true }, damage);
+        if (previous !== status.control || wasSlowed !== status.slowed) {
+            this.body.stop();
+            this.moveElapsedMs = MOVE_INTERVAL_MS;
+        }
+    }
+
     // 기본 행동은 장애물을 우회해 접근한 뒤 근접 공격하는 것이다.
     updateBehavior(player, delta) {
         this.moveElapsedMs += delta;
         const moveDue = this.moveElapsedMs >= MOVE_INTERVAL_MS;
         if (moveDue) this.moveElapsedMs %= MOVE_INTERVAL_MS;
+        const field = this.smoke.control;
+        if (field) {
+            if (this.stunRemainingMs) return;
+            if (field.type === "confuse") {
+                this.smoke.wanderMs -= delta;
+                if (this.smoke.wanderMs <= 0 || this.body.velocity.lengthSq() === 0) {
+                    this.smoke.wanderMs = Phaser.Math.Between(550, 1050);
+                    this.body.velocity.setToPolar(Math.random() * Math.PI * 2, this.moveSpeed);
+                    this.body.setCollideWorldBounds(true);
+                }
+            } else if (field.type === "lure" && moveDue) {
+                if (Phaser.Math.Distance.BetweenPoints(this, field) > 8) this.moveTowards(field);
+                else this.body.stop();
+            }
+            return;
+        }
         if (!moveDue && this.attackCooldownMs > 0) return;
 
         const inReach = Phaser.Math.Distance.BetweenPoints(this, player) <= this.stats.range
@@ -84,9 +119,13 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         }
     }
 
-    moveTowards(player) {
-        const target = this.routes.waypoint(this, player);
-        this.scene.physics.moveToObject(this, target, this.stats.speed);
+    get moveSpeed() {
+        return this.stats.speed * (this.smoke.slowed ? 0.4 : 1);
+    }
+
+    moveTowards(goal) {
+        const target = this.routes.waypoint(this, goal);
+        this.scene.physics.moveToObject(this, target, this.moveSpeed);
     }
 
     showAction(durationMs) {
@@ -129,14 +168,22 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
 
     hit(source, damage = source.m_dmg) {
         if (!this.m_canHit) return;
-        this.scene.sound.play("hit", { volume: 0.5, detune: Phaser.Math.Between(-150, 150) });
+        if (!source.m_isSmoke && !source.m_isArtillery) {
+            this.scene.sound.play("hit", { volume: 0.5, detune: Phaser.Math.Between(-150, 150) });
+        }
         this.m_hp = Math.max(0, this.m_hp - damage);
-        new DamageText(this.scene, this.x, this.y - this.height / 2 - 2, damage);
+        if (!source.m_isSmoke || this.visible) {
+            const text = new DamageText(this.scene, this.x, this.y - this.height / 2 - 2, damage);
+            if (source.m_isSmoke) text.setColor(this.smoke.burnMs ? "#ffaf64" : "#bcff78");
+        }
         if (this.m_hp === 0) {
+            this.killedByArtillery = source.m_isArtillery;
             this.queueDeath(Boolean(source.m_isExplosive));
             return;
         }
 
+        // 지속 피해는 별도 경직을 주지 않는다.
+        if (source.m_isSmoke) return;
         this.stunRemainingMs = this.stats.stunMs;
         if (this.stunRemainingMs > 0) {
             this.body.setVelocity(0, 0);
@@ -178,6 +225,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
             const reward = Phaser.Math.Between(min, max);
             player.gainExp(this.stats.exp);
             player.gainMoney(reward);
+            this.scene.supplies.drop(this.x, this.y);
             new RewardText(this.scene, this.x, this.y, reward);
         }
         this.scene.m_killCount++;

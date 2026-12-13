@@ -51,6 +51,7 @@ export default class BossZombie extends Zombie {
             this.updateCast(player, delta);
             return;
         }
+        if (this.smoke.control) return super.updateBehavior(player, delta);
         const type = this.stats.patterns[this.patternIndex];
         const attack = ATTACKS[type];
         const distance = Phaser.Math.Distance.BetweenPoints(this, player);

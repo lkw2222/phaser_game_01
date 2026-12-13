@@ -8,6 +8,7 @@ import { Scene } from 'phaser';
 import Config from "../Config";
 import Player from "../units/Player";
 import { spawnEnemy, spawnBoss } from "../utils/enemyManager";
+import { bindMouseInput } from "../utils/mouseManager";
 import BossHud from "../effects/BossHud";
 import EscapeZone from "./EscapeZone";
 import EscapeMarker from "../effects/EscapeMarker";
@@ -18,6 +19,13 @@ import { enableWaveDebug } from "../waves/WaveDebug";
 import Turret from "../units/Turret";
 import {UPGRADE_DATA, pickRandomUpgrades, cumulativePercent} from "../upgrades/UpgradeData";
 import {SHOP_DATA} from "../shop/ShopData";
+import SupplyDrops from "../items/SupplyDrops";
+import { itemIcon } from "../items/ItemIcon.js";
+import SmokeFields from "../effects/SmokeFields";
+import ArtillerySupport from "../effects/ArtillerySupport";
+import { SMOKE_MS, SMOKE_RADIUS } from "../items/Smoke.js";
+import ItemBar from "../items/ItemBar";
+import { SLOT_KEYS } from "../items/ItemSlots.js";
 
 // Phaser의 setColor는 같은 색을 다시 넘겨도 텍스트 텍스처를 갱신한다.
 function setWarningColor(text, warning) {
@@ -70,6 +78,10 @@ export class PlayingScene extends Scene {
          */
         this.cameras.main.startFollow(this.m_player, true, 0.1, 0.1);
         this.nightLighting = createNightLighting(this, this.m_player, this.village.lamps);
+        this.supplies = new SupplyDrops(this);
+        this.smoke = new SmokeFields(this);
+        this.artillery = new ArtillerySupport(this);
+        this.itemBar = new ItemBar(this);
 
         /**
          * 총알
@@ -112,21 +124,7 @@ export class PlayingScene extends Scene {
          * 브라우저 기본 우클릭 비활성화
          */
         this.input.mouse.disableContextMenu();
-
-        /**
-         * 마우스 버튼 다운 이벤트
-         */
-        this.input.on("pointerdown", function(pointer){
-            if (this.m_isGameOver || this.m_isPaused) return;
-            this.m_player.mouseButtonDown(pointer, this);
-        }, this);
-
-        /**
-         * 마우스 버튼 업 이벤트
-         */
-        this.input.on("pointerup", function(pointer){
-            this.m_player.mouseButtonUp(pointer);
-        }, this);
+        bindMouseInput(this, this.m_player);
 
         /**
          * 키보드 이벤트
@@ -145,6 +143,7 @@ export class PlayingScene extends Scene {
          */
         this.input.keyboard.on("keydown-ESC", (event) => {
             if (event.repeat) return;
+            if (this.artillery.aiming) return this.artillery.cancel();
             this.togglePause();
         });
 
@@ -166,7 +165,8 @@ export class PlayingScene extends Scene {
                 bullet.hit(enemy);
                 enemy.hit(bullet);
             },
-            null,
+            // 관통 중 같은 적과 여러 프레임 겹쳐도 한 번만 타격한다.
+            (bullet, enemy) => bullet.active && enemy.m_canHit && !bullet.hitTargets?.has(enemy),
             this
         );
 
@@ -313,6 +313,9 @@ export class PlayingScene extends Scene {
         let row = 0;
         for (const hud of this.bosses.values()) hud.update(row++, this.m_player);
         this.dayNight = dayNightAt(this.waves.elapsedMs);
+        this.supplies.update(delta);
+        this.artillery.update(pointer, delta);
+        this.smoke.update(delta);
         this.trackMarks.update(this.m_player, delta);
         drawTracers(this.tracers, this.m_bullets.getChildren());
 
@@ -368,6 +371,10 @@ export class PlayingScene extends Scene {
     gameOver(escaped = false) {
         if (this.m_isGameOver) return;
         this.m_isGameOver = true;
+        this.smoke.refreshMarks();
+        this.artillery.cancel();
+        this.artillery.stop();
+        this.m_player.releaseMouseButtons();
 
         // 모든 물리 이동 정지 + 모든 타이머(스폰, 발사, 공격 쿨다운) 정지
         this.physics.pause();
@@ -387,6 +394,10 @@ export class PlayingScene extends Scene {
      * 게임을 멈추고 오버레이 모드로 진입한다. (ESC/상점/레벨업 공통)
      */
     _enterPause(mode) {
+        // 처치로 레벨업하면 해당 프레임의 씬 update가 생략된다.
+        this.smoke.refreshMarks();
+        this.artillery.pause();
+        this.m_player.releaseMouseButtons();
         this.m_isPaused = true;
         this.m_pauseMode = mode;
         this.physics.pause();    // 물리 이동 정지
@@ -395,14 +406,14 @@ export class PlayingScene extends Scene {
     }
 
     /**
-     * ESC 일시정지 토글. 게임 오버 중이거나 다른 오버레이가 열려 있으면 무시.
+     * ESC로 일시정지하거나 상점을 닫는다. 레벨업 선택과 게임 오버 중에는 무시한다.
      */
     togglePause() {
         if (this.m_isGameOver) return;
 
         if (this.m_pauseMode === null) {
             this.pauseGame();
-        } else if (this.m_pauseMode === "pause") {
+        } else if (this.m_pauseMode === "pause" || this.m_pauseMode === "shop") {
             this.resumeGame();
         }
     }
@@ -413,6 +424,7 @@ export class PlayingScene extends Scene {
     }
 
     resumeGame() {
+        this.artillery.resume();
         this.m_isPaused = false;
         this.m_pauseMode = null;
         this.physics.resume();
@@ -447,80 +459,98 @@ export class PlayingScene extends Scene {
         const overlay = this.add.rectangle(cx, cy, Config.width, Config.height, 0x000000, 0.55);
         overlay.setScrollFactor(0).setDepth(200);
 
-        const title = this.add.text(cx, cy - 180, "상점", {
-            fontSize: "56px",
-            fontStyle: "bold",
-            color: "#ffd11a",
-            stroke: "#000000",
-            strokeThickness: 6,
-        });
-        title.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-
-        const moneyText = this.add.text(cx, cy - 115, "", {
-            fontSize: "24px",
-            fontStyle: "bold",
-            color: "#ffd11a",
-            stroke: "#000000",
-            strokeThickness: 4,
-        });
-        moneyText.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-
+        const labels = [];
+        const panel = this.add.graphics().setScrollFactor(0).setDepth(200);
+        panel.fillStyle(0x09151f, 0.97).fillRoundedRect(cx - 392, 66, 784, 604, 10);
+        panel.lineStyle(1, 0x72858b).strokeRoundedRect(cx - 392, 66, 784, 604, 10);
+        panel.fillStyle(0xffcf76).fillRect(cx - 360, 66, 64, 4);
+        const label = (x, y, value, size, color, origin = 0) => {
+            const text = this.add.text(cx + x, y, value, {
+                fontFamily: "sans-serif", fontSize: size + "px", fontStyle: "bold", color
+            }).setOrigin(origin, 0.5).setScrollFactor(0).setDepth(201);
+            labels.push(text);
+            return text;
+        };
+        label(-360, 105, "보급 상점", 28, "#ffda83");
+        const moneyText = label(360, 105, "", 21, "#ffda83", 1);
+        const hint = label(-360, 628, "전투 중 상단 숫자키 1~9, 0으로 보관한 아이템 사용", 16, "#bdd0da");
         const itemButtons = [];
-
-        // 구매 가능 여부에 따라 금액/버튼 색을 갱신
+        const storeButtons = [];
         const refresh = () => {
+            this._updateHpText();
+            this._updateAmmoText();
+            this._updateMoneyText();
             moneyText.setText(`보유 금액  $${player.m_money}`);
-            itemButtons.forEach((btn) => {
+            const next = this.itemBar.slots.firstEmpty;
+            itemButtons.forEach((btn, i) => {
                 const affordable = player.m_money >= btn.m_item.price;
-                btn.setColor(affordable ? "#ffffff" : "#888888");
-                btn.setBackgroundColor(affordable ? "#333a4d" : "#23262e");
+                btn.setColor(affordable ? "#e5f3ff" : "#83929e");
+                btn.setBackgroundColor(affordable ? "#304559" : "#1b2934");
+                const canStore = affordable && next !== -1;
+                storeButtons[i].setText(next === -1 ? "빈칸 없음" : `${SLOT_KEYS[next]}번 칸에 보관`)
+                    .setColor(canStore ? "#ffdb8b" : "#83929e")
+                    .setBackgroundColor(canStore ? "#493925" : "#1b2934");
             });
         };
 
-        SHOP_DATA.forEach((item, i) => {
-            const btn = this.add.text(cx, cy - 50 + i * 56, `${item.name}    $${item.price}`, {
-                fontSize: "22px",
-                fontStyle: "bold",
-                color: "#ffffff",
-                backgroundColor: "#333a4d",
-                padding: { x: 20, y: 12 },
-                fixedWidth: 360,
-                align: "center",
-            });
-            btn.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-            btn.m_item = item;
-            btn.setInteractive({ useHandCursor: true });
-            btn.on("pointerdown", (pointer, x, y, event) => {
+        const button = (x, y, title, width, action) => {
+            const btn = this.add.text(cx + x, y, title, {
+                fontFamily: "sans-serif", fontSize: "16px", fontStyle: "bold",
+                fixedWidth: width, fixedHeight: 42, padding: { top: 11 }, align: "center"
+            }).setOrigin(0.5).setScrollFactor(0).setDepth(201).setInteractive({ useHandCursor: true });
+            btn.on("pointerdown", (pointer, px, py, event) => {
                 event.stopPropagation();
-                // 돈이 충분하고, 효과가 실제로 있을 때만 차감
-                if (player.m_money >= item.price) {
-                    const applied = item.apply(player);
-                    if (applied) player.spendMoney(item.price);
+                action();
+            });
+            return btn;
+        };
+
+        label(-360, 284, "연막", 17, "#ffda83");
+        label(-304, 284, `사용 위치에 ${SMOKE_MS / 1000}초간 유지  ·  반경 ${SMOKE_RADIUS}px`, 14, "#abbfc9");
+        SHOP_DATA.forEach((item, i) => {
+            const y = 150 + i * 48 + (item.smoke ? 38 : 0);
+            panel.fillStyle(0x152631).fillRect(cx - 366, y - 23, 490, 46);
+            const icon = this.add.image(cx - 340, y, itemIcon(this, item))
+                .setScrollFactor(0).setDepth(201);
+            labels.push(icon);
+            label(-309, y, item.name, 17, item.color ?? "#f0e9d1");
+            label(-178, y, item.description, 14, "#c2d2dd");
+            label(110, y, `$${item.price}`, 17, "#ffda83", 1);
+            const use = button(185, y, item.targeted ? "범위 지정" : "즉시 사용", 104, () => {
+                if (player.m_money < item.price) return;
+                if (item.targeted) {
+                    this.resumeGame();
+                    this.artillery.aim(point => {
+                        if (item.apply(player, point)) player.spendMoney(item.price);
+                    });
+                    return;
+                }
+                if (item.apply(player)) {
+                    player.spendMoney(item.price);
+                    hint.setText(item.smoke ? `${item.name} 전개 완료  ·  상점을 닫으면 효과가 시작됩니다` : `${item.name} 완료`);
+                } else {
+                    hint.setText("이미 가득 찼습니다. 나중에 쓰려면 빈칸에 보관하세요.");
                 }
                 refresh();
             });
-            itemButtons.push(btn);
+            use.m_item = item;
+            itemButtons.push(use);
+            const store = button(306, y, "", 122, () => {
+                if (player.m_money < item.price) return;
+                const index = this.itemBar.store(item);
+                if (index === -1) return;
+                player.spendMoney(item.price);
+                hint.setText(`${item.name} 보관 완료  ·  전투 중 상단 숫자키 [${SLOT_KEYS[index]}]로 사용`);
+                refresh();
+            });
+            storeButtons.push(store);
         });
-
-        // 닫기 버튼
-        const closeBtn = this.add.text(cx, Config.height - 90, "닫기 (B)", {
-            fontSize: "24px",
-            fontStyle: "bold",
-            color: "#ffffff",
-            backgroundColor: "#2266cc",
-            padding: { x: 26, y: 12 },
-        });
-        closeBtn.setOrigin(0.5).setScrollFactor(0).setDepth(201);
-        closeBtn.setInteractive({ useHandCursor: true });
-        closeBtn.on("pointerover", () => closeBtn.setBackgroundColor("#3388ee"));
-        closeBtn.on("pointerout", () => closeBtn.setBackgroundColor("#2266cc"));
-        closeBtn.on("pointerdown", (pointer, x, y, event) => {
-            event.stopPropagation();
-            this.resumeGame();
-        });
-
+        const closeBtn = button(306, 628, "닫기 (ESC)", 122, () => this.resumeGame())
+            .setColor("#101c24").setBackgroundColor("#ffda83");
+        closeBtn.on("pointerover", () => closeBtn.setBackgroundColor("#fff2d8"));
+        closeBtn.on("pointerout", () => closeBtn.setBackgroundColor("#ffda83"));
         refresh();
-        this.m_pauseUI = [overlay, title, moneyText, ...itemButtons, closeBtn];
+        this.m_pauseUI = [overlay, panel, ...labels, ...itemButtons, ...storeButtons, closeBtn];
     }
 
     _showPauseUI() {
@@ -551,13 +581,14 @@ export class PlayingScene extends Scene {
         });
         header.setOrigin(0.5, 0).setScrollFactor(0).setDepth(201);
 
-        // 현황 목록: "이름  ×횟수   +누적%"
+        // 현황 목록: 이름, 횟수, 누적 효과
         const counts = this.m_player.m_upgradeCounts;
         const lines = UPGRADE_DATA
             .filter((up) => (counts[up.key] || 0) > 0)
             .map((up) => {
                 const n = counts[up.key];
-                return `${up.name}   ×${n}   (+${cumulativePercent(up.pct, n)}%)`;
+                const effect = up.summary ? up.summary(n) : `+${cumulativePercent(up.pct, n)}%`;
+                return `${up.name}   ×${n}   (${effect})`;
             });
         const bodyStr = lines.length ? lines.join("\n") : "아직 적용한 업그레이드가 없습니다";
 
@@ -573,7 +604,7 @@ export class PlayingScene extends Scene {
         body.setOrigin(0.5, 0).setScrollFactor(0).setDepth(201);
 
         // 다시시작 버튼 (목록 아래에 고정 배치)
-        const button = this.add.text(cx, Config.height - 90, "다시시작 (ESC)", {
+        const button = this.add.text(cx, Config.height - 114, "다시시작 (ESC)", {
             fontSize: "26px",
             fontStyle: "bold",
             color: "#ffffff",
@@ -642,13 +673,16 @@ export class PlayingScene extends Scene {
         const startX = cx - spacing * (choices.length - 1) / 2;
 
         const cards = choices.map((up, i) => {
-            const card = this.add.text(startX + i * spacing, cy + 20, `${up.name}\n\n+${Math.round(up.pct * 100)}%`, {
+            const n = this.m_player.m_upgradeCounts[up.key] || 0;
+            const effect = up.cardText ? up.cardText(n) : `\n+${Math.round(up.pct * 100)}%`;
+            const card = this.add.text(startX + i * spacing, cy + 20, `${up.name}\n${effect}`, {
                 fontSize: "22px",
                 fontStyle: "bold",
                 color: "#ffffff",
                 backgroundColor: "#333a4d",
                 padding: { x: 16, y: 24 },
                 align: "center",
+                lineSpacing: 6,
                 fixedWidth: 180,
             });
             card.setOrigin(0.5).setScrollFactor(0).setDepth(201);
@@ -690,6 +724,7 @@ export class PlayingScene extends Scene {
     _drawAimLine() {
         const gfx = this.m_aimGraphics;
         gfx.clear();
+        if (this.artillery.aiming) return;
 
         const { x: ox, y: oy } = this.m_turret.muzzle();
         const angle = this.m_turret.bearing;
