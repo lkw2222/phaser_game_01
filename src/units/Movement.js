@@ -118,6 +118,18 @@ export function turnMultiplier(speed, max, min) {
     return 1.6 - ratio * (reverse ? 0.4 : 0.8);
 }
 
+// 기둥 옆을 지날 때만 진행 방향에 수직인 축으로 3px까지 스침을 허용한다.
+// 진행 축으로는 여유를 주지 않아 저속으로 정면 진입해도 즉시 멈춘다.
+export function shouldCollideWithObstacle(player, obstacle) {
+    if (!obstacle.isPost) return true;
+    const tank = player.body, base = obstacle.body;
+    const { x, y } = tank.velocity;
+    const margin = 3;
+    return Math.abs(x) > Math.abs(y)
+        ? tank.bottom > base.top + margin && tank.top < base.bottom - margin
+        : tank.right > base.left + margin && tank.left < base.right - margin;
+}
+
 // 벽과 이루는 각도가 30도 이하면 Arcade의 충돌 분리에 맡겨 벽을 따라 이동한다.
 // 정면 충돌과 두 방향이 막힌 모서리에서는 멈춘다. 후진도 실제 진행 방향으로 판정한다.
 export function shouldStopOnContact(blocked, { x, y }) {

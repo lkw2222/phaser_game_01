@@ -132,14 +132,18 @@ export function createVillage(scene, width, height) {
     const scenery = [];
     const highlights = [];
     const lamps = [];
-    function place(key, x, y, w, h) {
+    function place(key, x, y) {
+        // 기둥은 연석 중앙 10×6px만 막는다. 물리 충돌과 경로, 강조선이 같은 경계를 쓴다.
+        const pole = key === "pole" || key === "streetlamp";
+        const w = pole ? 10 : key === "market" ? 156 : 194;
+        const h = pole ? 6 : 78;
         const image = scene.add.image(x, y, key).setOrigin(0.5, 1).setDepth(worldDepth(y));
         scenery.push(image);
         const zone = scene.add.zone(x, y - h / 2, w, h);
+        zone.isPost = pole;
         obstacles.add(zone);
         const rect = new Phaser.Geom.Rectangle(x - w / 2, y - h, w, h);
         footprints.push(rect);
-        const pole = key === "pole" || key === "streetlamp";
         if (key === "pole") image.setDisplaySize(48, 178);
         if (key === "streetlamp") {
             // The foot is nine pixels from the left edge of the sprite.
@@ -152,19 +156,19 @@ export function createVillage(scene, width, height) {
             pole ? 20 : w + 28, pole ? 8 : h - 8, 0x111a32, 0.36).setDepth(1);
     }
     for (const [key, x, y] of buildings) {
-        place(key, x, y, key === "market" ? 156 : 194, 78);
+        place(key, x, y);
     }
     const wires = scene.add.graphics().setDepth(15);
     wires.lineStyle(1.2, 0x29241f, 0.58);
     for (const [road, positions] of roadsideLamps) {
         for (const x of positions) {
-            place("streetlamp", x, road - 70, 14, 12);
+            place("streetlamp", x, road - 70);
         }
         const y = road + 82;
         let previous = -220;
         for (let x = 108; x < width + 328; x += 328) {
             if (lanes.some(lane => Math.abs(x - lane) < 72)) continue;
-            if (x < width) place("pole", x, y, 16, 14);
+            if (x < width) place("pole", x, y);
             for (const dy of [0, 20]) {
                 const top = y - 162 + dy;
                 const cable = new Phaser.Curves.QuadraticBezier(
@@ -179,7 +183,7 @@ export function createVillage(scene, width, height) {
     }
     for (const lane of lanes) {
         for (const y of [180, 840, 1180, 1864, 2204, 2888]) {
-            place("streetlamp", lane - 64, y, 14, 12);
+            place("streetlamp", lane - 64, y);
         }
     }
     createAtmosphere(scene, scenery, width, height, onRoad);

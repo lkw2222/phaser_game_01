@@ -56,7 +56,8 @@ export default class EscapeMarker {
 
     update(camera, player, bossCount) {
         const { x, y } = this.zone;
-        const sx = x - camera.scrollX, sy = y - camera.scrollY;
+        const sx = (x - camera.worldView.left) * camera.zoom;
+        const sy = (y - camera.worldView.top) * camera.zoom;
         const top = 64 + bossCount * 46;
         const visible = sx >= 56 && sx <= camera.width - 56
             && sy >= top + 106 && sy <= camera.height - 42;

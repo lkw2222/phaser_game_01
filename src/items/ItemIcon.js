@@ -71,6 +71,20 @@ export function itemIcon(scene, item) {
     };
     rect(0, 0, 32, 32, glow);
     const ink = "#09141d";
+    if (item.key === "gunship") {
+        rect(13, 5, 6, 22, ink);
+        rect(4, 11, 24, 7, ink);
+        rect(9, 22, 14, 5, ink);
+        rect(5, 12, 22, 4, "#cd8830");
+        rect(5, 12, 22, 2, color);
+        for (const x of [7, 11, 19, 23]) rect(x, 10, 2, 6, "#fff2bd");
+        rect(10, 23, 12, 3, color);
+        rect(14, 6, 4, 20, color);
+        rect(15, 5, 2, 18, "#fff9dc");
+        rect(15, 8, 2, 2, ink);
+        texture.refresh();
+        return item.key;
+    }
     if (item.key === "artillery") {
         rect(7, 7, 18, 18, ink);
         for (const p of [8, 20]) {

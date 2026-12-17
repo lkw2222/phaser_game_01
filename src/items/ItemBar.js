@@ -41,7 +41,11 @@ export default class ItemBar {
         const before = player.m_hp;
         const item = this.slots.items[index];
         if (item?.targeted && !point) {
-            scene.artillery.aim(target => this.use(index, target));
+            if (item.key === "gunship" && scene.gunship.active) {
+                scene.supplies.showMessage("AC-130 지원 진행 중", item.color);
+                return;
+            }
+            scene.artillery.aim(target => this.use(index, target), item);
             return;
         }
         const used = this.slots.use(index, player, point);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BASE_TURN_RATE, Drive, shouldStopOnContact, speedPercent, turnMultiplier } from "../src/units/Movement.js";
+import { BASE_TURN_RATE, Drive, shouldCollideWithObstacle, shouldStopOnContact, speedPercent, turnMultiplier } from "../src/units/Movement.js";
 import { UPGRADE_DATA, cumulativePercent } from "../src/upgrades/UpgradeData.js";
 
 const free = { up: false, down: false, left: false, right: false };
@@ -181,6 +181,22 @@ test("정지 중 방향 전환 키를 놓으면 후진하지 않고 새 입력�
     assert.equal(run(d, 150, "w"), 5);
     assert.equal(speedPercent(79.999, 100, -50), 79);
     assert.equal(speedPercent(-0.01, 100, -50), 1);
+});
+
+test("기둥 연석은 옆면이 3px 이내로 스치면 통과하고 정면에서는 저속으로도 막힌다", () => {
+    const curb = { isPost: true, body: { left: -5, right: 5, top: -6, bottom: 0 } };
+    const tank = (x, y, vx, vy) => ({ body: {
+        left: x - 27, right: x + 27, top: y - 24, bottom: y + 24, velocity: { x: vx, y: vy }
+    } });
+    for (const sign of [-1, 1]) {
+        const graze = tank(0, -3 + 24 * sign, 100 * sign, 0);
+        assert.equal(shouldCollideWithObstacle(graze, curb), false);
+        assert.equal(shouldCollideWithObstacle(graze, { isPost: false }), true);
+        assert.equal(shouldCollideWithObstacle(tank(29 * sign, -3, 0, -50 * sign), curb), false);
+        assert.equal(shouldCollideWithObstacle(tank(28 * sign, -3, 0, -50 * sign), curb), true);
+        assert.equal(shouldCollideWithObstacle(tank(31.99 * sign, -3, -0.1 * sign, 0), curb), true);
+        assert.equal(shouldCollideWithObstacle(tank(0, -3 + 26.99 * sign, 0, -0.1 * sign), curb), true);
+    }
 });
 
 test("벽을 따라 스치는 움직임은 유지하고 정면 충돌은 멈춘다", () => {

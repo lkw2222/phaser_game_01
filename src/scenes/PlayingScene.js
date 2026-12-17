@@ -8,6 +8,7 @@ import { impactPoint, playObstacleImpact } from "../effects/ObstacleImpact";
 import { Scene } from 'phaser';
 import Config from "../Config";
 import Player from "../units/Player";
+import { shouldCollideWithObstacle } from "../units/Movement";
 import { spawnEnemy, spawnBoss } from "../utils/enemyManager";
 import { bindMouseInput } from "../utils/mouseManager";
 import BossHud from "../effects/BossHud";
@@ -26,6 +27,7 @@ import SupplyDrops from "../items/SupplyDrops";
 import { itemIcon } from "../items/ItemIcon.js";
 import SmokeFields from "../effects/SmokeFields";
 import ArtillerySupport from "../effects/ArtillerySupport";
+import GunshipSupport from "../effects/GunshipSupport";
 import { SMOKE_MS, SMOKE_RADIUS } from "../items/Smoke.js";
 import ItemBar from "../items/ItemBar";
 import { SLOT_KEYS } from "../items/ItemSlots.js";
@@ -63,6 +65,16 @@ export class PlayingScene extends Scene {
          */
         this.physics.world.setBounds(0, 0, Config.mapWidth, Config.mapHeight);
         this.cameras.main.setBounds(0, 0, Config.mapWidth, Config.mapHeight);
+        // 카메라를 축소해도 HUD와 나중에 열리는 상점·스킬 메뉴는 원래 크기로 입력을 받는다.
+        const world = this.cameras.main;
+        const hud = this.cameras.add();
+        const assignCamera = () => {
+            for (const obj of this.children.list) {
+                if (!obj.cameraFilter) obj.cameraFilter = obj.scrollFactorX === 0 && obj.depth >= 65 ? world.id : hud.id;
+            }
+        };
+        this.events.on("prerender", assignCamera);
+        this.events.once("shutdown", () => this.events.off("prerender", assignCamera));
 
         this.waves = new WaveManager();
         this.dayNight = dayNightAt(0);
@@ -85,6 +97,7 @@ export class PlayingScene extends Scene {
         this.supplies = new SupplyDrops(this);
         this.smoke = new SmokeFields(this);
         this.artillery = new ArtillerySupport(this);
+        this.gunship = new GunshipSupport(this);
         this.skillEffects = new SkillEffects(this);
         this.itemBar = new ItemBar(this);
 
@@ -117,7 +130,7 @@ export class PlayingScene extends Scene {
         };
         this.physics.add.collider(this.m_player, this.village.obstacles, (player, obstacle) => {
             obstacle.highlight.contact();
-        });
+        }, shouldCollideWithObstacle);
         this.physics.add.collider(this.m_enemies, this.village.obstacles);
         this.physics.add.overlap(this.m_bullets, this.village.obstacles, (bullet, obstacle) => {
             const point = impactPoint(bullet.body, obstacle.body);
@@ -323,6 +336,7 @@ export class PlayingScene extends Scene {
         this.dayNight = dayNightAt(this.waves.elapsedMs);
         this.supplies.update(delta);
         this.artillery.update(pointer, delta);
+        this.gunship.update(delta);
         this.smoke.update(delta);
         this.skillEffects.update(delta);
         this.trackMarks.update(this.m_player, delta);
@@ -384,6 +398,7 @@ export class PlayingScene extends Scene {
         this.smoke.refreshMarks();
         this.artillery.cancel();
         this.artillery.stop();
+        this.gunship.stop();
         this.m_player.releaseMouseButtons();
 
         // 모든 물리 이동 정지 + 모든 타이머(스폰, 발사, 공격 쿨다운) 정지
@@ -408,6 +423,7 @@ export class PlayingScene extends Scene {
         // 처치로 레벨업하면 해당 프레임의 씬 update가 생략된다.
         this.smoke.refreshMarks();
         this.artillery.pause();
+        this.gunship.pause();
         this.m_player.skidSound.pause();
         this.m_player.releaseMouseButtons();
         this.m_isPaused = true;
@@ -437,6 +453,7 @@ export class PlayingScene extends Scene {
 
     resumeGame() {
         this.artillery.resume();
+        this.gunship.resume();
         if (this.m_player.skidSound.isPaused) this.m_player.skidSound.resume();
         this.m_isPaused = false;
         this.m_pauseMode = null;
@@ -474,8 +491,8 @@ export class PlayingScene extends Scene {
 
         const labels = [];
         const panel = this.add.graphics().setScrollFactor(0).setDepth(200);
-        panel.fillStyle(0x09151f, 0.97).fillRoundedRect(cx - 392, 66, 784, 604, 10);
-        panel.lineStyle(1, 0x72858b).strokeRoundedRect(cx - 392, 66, 784, 604, 10);
+        panel.fillStyle(0x09151f, 0.97).fillRoundedRect(cx - 392, 66, 784, 650, 10);
+        panel.lineStyle(1, 0x72858b).strokeRoundedRect(cx - 392, 66, 784, 650, 10);
         panel.fillStyle(0xffcf76).fillRect(cx - 360, 66, 64, 4);
         const label = (x, y, value, size, color, origin = 0) => {
             const text = this.add.text(cx + x, y, value, {
@@ -486,7 +503,7 @@ export class PlayingScene extends Scene {
         };
         label(-360, 105, "보급 상점", 28, "#ffda83");
         const moneyText = label(360, 105, "", 21, "#ffda83", 1);
-        const hint = label(-360, 628, "전투 중 상단 숫자키 1~9, 0으로 보관한 아이템 사용", 16, "#bdd0da");
+        const hint = label(-360, 676, "전투 중 상단 숫자키 1~9, 0으로 보관한 아이템 사용", 16, "#bdd0da");
         const itemButtons = [];
         const storeButtons = [];
         const refresh = () => {
@@ -518,11 +535,11 @@ export class PlayingScene extends Scene {
             return btn;
         };
 
-        label(-360, 284, "연막", 17, "#ffda83");
-        label(-304, 284, `사용 위치에 ${SMOKE_MS / 1000}초간 유지  ·  반경 ${SMOKE_RADIUS}px`, 14, "#abbfc9");
+        label(-360, 332, "연막", 17, "#ffda83");
+        label(-304, 332, `사용 위치에 ${SMOKE_MS / 1000}초간 유지  ·  반경 ${SMOKE_RADIUS}px`, 14, "#abbfc9");
         SHOP_DATA.forEach((item, i) => {
             const y = 150 + i * 48 + (item.smoke ? 38 : 0);
-            panel.fillStyle(0x152631).fillRect(cx - 366, y - 23, 490, 46);
+            panel.fillStyle(item.key === "gunship" ? 0x382e20 : 0x152631).fillRect(cx - 366, y - 23, 490, 46);
             const icon = this.add.image(cx - 340, y, itemIcon(this, item))
                 .setScrollFactor(0).setDepth(201);
             labels.push(icon);
@@ -532,10 +549,14 @@ export class PlayingScene extends Scene {
             const use = button(185, y, item.targeted ? "범위 지정" : "즉시 사용", 104, () => {
                 if (player.m_money < item.price) return;
                 if (item.targeted) {
+                    if (item.key === "gunship" && this.gunship.active) {
+                        hint.setText("AC-130 지원이 끝나면 다시 요청할 수 있습니다");
+                        return;
+                    }
                     this.resumeGame();
                     this.artillery.aim(point => {
                         if (item.apply(player, point)) player.spendMoney(item.price);
-                    });
+                    }, item);
                     return;
                 }
                 if (item.apply(player)) {
@@ -558,7 +579,7 @@ export class PlayingScene extends Scene {
             });
             storeButtons.push(store);
         });
-        const closeBtn = button(306, 628, "닫기 (ESC)", 122, () => this.resumeGame())
+        const closeBtn = button(306, 676, "닫기 (ESC)", 122, () => this.resumeGame())
             .setColor("#101c24").setBackgroundColor("#ffda83");
         closeBtn.on("pointerover", () => closeBtn.setBackgroundColor("#fff2d8"));
         closeBtn.on("pointerout", () => closeBtn.setBackgroundColor("#ffda83"));

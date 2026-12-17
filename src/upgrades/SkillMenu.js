@@ -1,6 +1,6 @@
 import {
     UPGRADE_DATA, BASIC_MAX, ADVANCED_MAX, UNLOCK_AT, BRANCH_LIMIT, branches, cumulativePercent
-} from "./UpgradeData";
+} from "./UpgradeData.js";
 
 // 9×9 픽셀 문양. 한 줄을 9비트로 읽는다.
 const ICONS = {
@@ -52,7 +52,7 @@ function overlay(scene) {
 function bind(obj, action) {
     return obj.setInteractive({ useHandCursor: true }).on("pointerdown", (pointer, x, y, event) => {
         event.stopPropagation();
-        action();
+        if (pointer.button === 0) action();
     });
 }
 
@@ -74,7 +74,22 @@ export function showSkillMenu(scene, level, choices, select) {
     label(cx, 132, "LEVEL UP    /    LV. " + level, 19, GOLD);
     label(cx, 180, unlocked ? "상위 스킬 해금" : "전차 업그레이드", 36);
     label(cx, 224, unlocked ? "같은 계열의 상위 스킬은 이번 전투에서 한 가지만 선택할 수 있습니다"
-        : "이번 레벨에 적용할 스킬을 선택하세요", 16, SILVER);
+        : "카드를 고른 뒤 아래 버튼이나 Enter로 확정하세요", 16, SILVER);
+
+    // 전투 중 연속 클릭이 들어와도 카드 자체로는 스킬을 적용하지 않는다.
+    let selected;
+    const cards = [];
+    const confirm = label(cx, 688, "스킬을 먼저 선택하세요", 18, SILVER)
+        .setFixedSize(392, 48).setPadding(0, 12, 0, 0).setBackgroundColor("#203342");
+    const apply = () => {
+        if (selected) select(selected);
+    };
+    const onEnter = event => {
+        if (!event.repeat) apply();
+    };
+    scene.input.keyboard.on("keydown-ENTER", onEnter);
+    confirm.once("destroy", () => scene.input.keyboard.off("keydown-ENTER", onEnter));
+    bind(confirm, apply).disableInteractive();
     choices.forEach((up, i) => {
         const x = cx + (i - (choices.length - 1) / 2) * 300;
         const parent = UPGRADE_DATA.find(item => item.key === up.parent);
@@ -84,16 +99,24 @@ export function showSkillMenu(scene, level, choices, select) {
         const ink = parent ? GOLD : "#a7d9ff";
         const plate = fixed(scene.add.graphics(), 200);
         const draw = hover => {
+            const chosen = selected === up;
+            const edge = chosen ? 0xffda89 : accent;
             plate.clear();
-            if (hover || parent) {
-                plate.lineStyle(8, accent, hover ? 0.22 : 0.07).strokeRoundedRect(x - 139, 265, 278, 326, 10);
+            if (chosen || hover || parent) {
+                plate.lineStyle(8, edge, chosen ? 0.36 : hover ? 0.22 : 0.07)
+                    .strokeRoundedRect(x - 139, 265, 278, 326, 10);
             }
             plate.fillStyle(parent ? 0x28231e : 0x10212f).fillRoundedRect(x - 138, 266, 276, 324, 9);
-            plate.lineStyle(hover ? 3 : 1, accent, hover || parent ? 1 : 0.62)
+            plate.lineStyle(chosen ? 4 : hover ? 2 : 1, edge, chosen || hover || parent ? 1 : 0.62)
                 .strokeRoundedRect(x - 138, 266, 276, 324, 9);
-            plate.fillStyle(accent, hover ? 0.18 : 0.08).fillRect(x - 137, 310, 274, 72);
-            plate.fillStyle(accent).fillRect(x - 30, 265, 60, 3);
-            drawIcon(plate, x, 346, up.key, accent);
+            plate.fillStyle(edge, chosen || hover ? 0.18 : 0.08).fillRect(x - 137, 310, 274, 72);
+            plate.fillStyle(edge).fillRect(x - 30, 265, 60, 3);
+            if (chosen) {
+                plate.fillCircle(x + 114, 289, 12);
+                plate.lineStyle(3, 0x10212f).lineBetween(x + 108, 289, x + 112, 293)
+                    .lineBetween(x + 112, 293, x + 120, 285);
+            }
+            drawIcon(plate, x, 346, up.key, edge);
             for (let j = 0; j < max; j++) {
                 const start = x - max * 26 / 2 + 2 + 26 * j;
                 plate.fillStyle(accent, j <= n ? 1 : 0.18).fillRect(start, 460, 22, 5);
@@ -112,7 +135,13 @@ export function showSkillMenu(scene, level, choices, select) {
         }
         label(x, 562, hint, 14, hint.startsWith("★") ? GOLD : ink);
         const area = fixed(scene.add.zone(x, 428, 276, 324), 202);
-        bind(area, () => select(up)).on("pointerover", () => draw(true)).on("pointerout", () => draw(false));
+        cards.push(draw);
+        bind(area, () => {
+            selected = up;
+            for (const redraw of cards) redraw(false);
+            confirm.setText(`${up.name} Lv.${n + 1}   ·   확정  (Enter)`)
+                .setColor("#10202b").setBackgroundColor(GOLD).setInteractive();
+        }).on("pointerover", () => draw(true)).on("pointerout", () => draw(false));
     });
     label(cx, 634, `상위 스킬   ${owned.length} / ${BRANCH_LIMIT}     ·     ` +
         (owned.map(up => up.name).join("   ·   ") || "아직 선택한 상위 스킬이 없습니다"), 16, SILVER);

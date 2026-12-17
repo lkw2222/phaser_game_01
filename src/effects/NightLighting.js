@@ -125,7 +125,7 @@ export function createNightLighting(scene, player, lamps) {
     const texture = scene.textures.createCanvas(key, width / 2, height / 2);
     const ctx = texture.getContext();
     ctx.scale(0.5, 0.5);
-    scene.add.image(0, 0, key).setOrigin(0).setScale(2).setScrollFactor(0).setDepth(26);
+    const mask = scene.add.image(width / 2, height / 2, key).setScale(2).setScrollFactor(0).setDepth(26);
     const drawSight = gradientStamp(sight);
     const drawMoonlight = gradientStamp(moonlight);
     const drawLight = gradientStamp(streetlight);
@@ -161,18 +161,25 @@ export function createNightLighting(scene, player, lamps) {
         });
     }
 
-    let lastX, lastY, lastScrollX, lastScrollY, lastTick, lastRotation;
+    let lastX, lastY, lastScrollX, lastScrollY, lastTick, lastRotation, lastZoom;
     function render() {
-        const left = Math.round(camera.scrollX);
-        const top = Math.round(camera.scrollY);
+        // 카메라가 축소돼도 마스크는 화면 전체를 덮고 각 광원은 월드 좌표에 고정한다.
+        const zoom = camera.zoom;
+        const viewWidth = width / zoom, viewHeight = height / zoom;
+        const left = camera.worldView.left, top = camera.worldView.top;
         const x = Math.round(player.x) - left;
         const y = Math.round(player.y) - top;
         const light = scene.dayNight;
         const tick = Math.floor(Math.max(180000, light.ms) / 100);
-        if (!dirty && tick === lastTick && (light.fullView === 1 ||
+        if (!dirty && zoom === lastZoom && tick === lastTick && (light.fullView === 1 ||
             (left === lastScrollX && top === lastScrollY && x === lastX && y === lastY &&
                 lastRotation === player.rotation))) return;
         lastRotation = player.rotation;
+        if (lastZoom !== zoom) {
+            mask.setScale(2 / zoom);
+            ctx.setTransform(zoom / 2, 0, 0, zoom / 2, 0, 0);
+            lastZoom = zoom;
+        }
         if (tick !== lastTick) {
             skyCtx.clearRect(0, 0, width, height);
             morningLight(skyCtx, width, height, light);
@@ -183,20 +190,20 @@ export function createNightLighting(scene, player, lamps) {
         lastScrollY = top;
         lastX = x;
         lastY = y;
-        ctx.clearRect(0, 0, width, height);
+        ctx.clearRect(0, 0, viewWidth, viewHeight);
         if (light.fullView === 1) {
-            ctx.drawImage(sky, 0, 0, width, height);
+            ctx.drawImage(sky, 0, 0, viewWidth, viewHeight);
             texture.refresh();
             return;
         }
         const nearby = light.lamp ? lamps.filter(lamp =>
-            lamp.x + LAMP_RADIUS > left && lamp.x - LAMP_RADIUS < left + width &&
-            lamp.y + LAMP_RADIUS > top && lamp.bulbY - 55 < top + height
+            lamp.x + LAMP_RADIUS > left && lamp.x - LAMP_RADIUS < left + viewWidth &&
+            lamp.y + LAMP_RADIUS > top && lamp.bulbY - 55 < top + viewHeight
         ) : [];
 
         ctx.globalAlpha = light.dark;
         ctx.fillStyle = light.shade;
-        ctx.fillRect(0, 0, width, height);
+        ctx.fillRect(0, 0, viewWidth, viewHeight);
         ctx.globalCompositeOperation = "destination-out";
         ctx.globalAlpha = 1;
         drawSight(ctx, x, y, light.radius);
@@ -222,7 +229,7 @@ export function createNightLighting(scene, player, lamps) {
             drawFire(ctx, blast.x - left, blast.y - top, blast.radius);
         }
         ctx.globalAlpha = 1;
-        ctx.drawImage(sky, 0, 0, width, height);
+        ctx.drawImage(sky, 0, 0, viewWidth, viewHeight);
         texture.refresh();
     }
     camera.on(Phaser.Cameras.Scene2D.Events.PRE_RENDER, render);

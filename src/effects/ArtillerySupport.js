@@ -11,9 +11,8 @@ function fadeShake(camera, progress) {
     camera.shakeEffect.intensity.set(SHAKE_STRENGTH * (1 - progress));
 }
 
-function drawTarget(g, { x, y }, preview) {
+function drawTarget(g, { x, y }, preview, r = TARGET_RADIUS) {
     const color = preview ? GOLD : RED;
-    const r = TARGET_RADIUS;
     g.fillStyle(color, preview ? 0.11 : 0.04).fillCircle(x, y, r);
     g.lineStyle(3, 0x280f09, 0.6).strokeCircle(x, y, r);
     g.lineStyle(1, color, 0.88).strokeCircle(x, y, r);
@@ -62,10 +61,11 @@ export default class ArtillerySupport {
         return Boolean(this.confirm);
     }
 
-    aim(confirm) {
+    aim(confirm, item) {
         this.scene.m_player.releaseMouseButtons();
         this.confirm = confirm;
-        this.hint.setText("포격 요청    ·    좌클릭  확정    |    우클릭 / ESC  취소").setVisible(true);
+        this.radius = item.targetRadius || TARGET_RADIUS;
+        this.hint.setText(`${item.name}    ·    좌클릭  확정    |    우클릭 / ESC  취소`).setVisible(true);
     }
 
     cancel() {
@@ -125,7 +125,7 @@ export default class ArtillerySupport {
             if (volley.falling) drawFall(g, volley.points[volley.index], volley.remaining);
         }
         if (this.aiming) {
-            drawTarget(g, { x: pointer.worldX, y: pointer.worldY }, true);
+            drawTarget(g, { x: pointer.worldX, y: pointer.worldY }, true, this.radius);
         } else if (this.volleys.length) {
             const current = this.volleys[0];
             this.hint.setText(`포격 진행 중   ${current.index} / ${current.points.length}`).setVisible(true);

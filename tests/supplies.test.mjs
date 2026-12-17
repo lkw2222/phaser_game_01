@@ -5,7 +5,7 @@ import { SHOP_DATA } from "../src/shop/ShopData.js";
 import SupplyDrops from "../src/items/SupplyDrops.js";
 import ItemSlots from "../src/items/ItemSlots.js";
 
-test("처치마다 탄약 2%, 체력 1%, 연막 각 0.2%, 포격 요청 0.3% 중 하나만 드롭한다", () => {
+test("탄약 2%, 체력 1%, 연막 각 0.2%, 포격 0.3%, AC-130 0.05% 중 하나만 드롭한다", () => {
     const counts = {};
     for (let i = 0; i < 10000; i++) {
         const key = pickSupply(i / 10000) ?? "none";
@@ -13,12 +13,13 @@ test("처치마다 탄약 2%, 체력 1%, 연막 각 0.2%, 포격 요청 0.3% 중
     }
     assert.deepEqual(counts, {
         ammo: 200, hp: 100, "smoke-veil": 20, "smoke-confuse": 20, "smoke-frost": 20,
-        "smoke-poison": 20, "smoke-fire": 20, "smoke-lure": 20, artillery: 30, none: 9550
+        "smoke-poison": 20, "smoke-fire": 20, "smoke-lure": 20, artillery: 30, gunship: 5, none: 9545
     });
     assert.equal(pickSupply(0.02), "hp");
     assert.equal(pickSupply(0.03), "smoke-veil");
     assert.equal(pickSupply(0.042), "artillery");
-    assert.equal(pickSupply(0.045), null);
+    assert.equal(pickSupply(0.045), "gunship");
+    assert.equal(pickSupply(0.0455), null);
 });
 
 test("연막과 포격 요청은 즉시 발동하지 않고 상점과 같은 아이템으로 빈칸에 들어간다", () => {
@@ -27,7 +28,7 @@ test("연막과 포격 요청은 즉시 발동하지 않고 상점과 같은 아
     drops.showMessage = () => {};
     const items = SHOP_DATA.filter(item => item.smoke || item.targeted);
     for (const item of items) assert.equal(drops.collect(item.key), true);
-    assert.deepEqual(slots.items.slice(0, 7), items);
+    assert.deepEqual(slots.items.slice(0, items.length), items);
 });
 
 test("빈칸이 없거나 벽에 가려진 아이템은 바닥에 남고 자리가 생기면 한 번만 획득한다", () => {

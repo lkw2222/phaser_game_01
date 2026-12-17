@@ -70,7 +70,7 @@ export class PreloadScene extends Scene {
         this.load.audio("tank_move", "sounds/effect/tank_move.mp3");
         this.load.audio("track_skid", "sounds/effect/track_skid.wav");
         this.load.audio("artillery_shot", "sounds/effect/artillery_shot.mp3");
-        for (const name of ["incoming", "impact-1", "impact-2", "impact-3"]) {
+        for (const name of ["incoming", "impact-1", "impact-2", "impact-3", "gunship-engine", "gunship-gau", "gunship-40"]) {
             this.load.audio(name, `sounds/effect/${name}.wav`);
         }
         this.load.audio("machinegun_shot", "sounds/effect/machinegun.mp3");
