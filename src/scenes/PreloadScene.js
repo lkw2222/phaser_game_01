@@ -14,6 +14,25 @@ export class PreloadScene extends Scene {
     }
 
     preload () {
+        // filecomplete는 다운로드와 이미지·오디오 디코딩이 모두 끝난 파일만 센다.
+        this.readyFiles = 0;
+        const status = document.getElementById("loading-status");
+        const bar = document.getElementById("loading-bar");
+        const value = document.getElementById("loading-value");
+        const update = () => {
+            const total = this.load.totalToLoad;
+            const percent = total ? Math.floor(this.readyFiles * 100 / total) : 100;
+            bar.style.setProperty("--progress", percent + "%");
+            bar.setAttribute("aria-valuenow", percent);
+            value.textContent = percent + "%";
+            if (this.readyFiles === 0) status.textContent = "게임 자원 불러오는 중";
+            if (this.readyFiles === total) status.textContent = "전장 준비 중";
+        };
+        this.load.once("start", update);
+        this.load.on("filecomplete", () => {
+            this.readyFiles++;
+            update();
+        });
         this.load.setPath('assets');
 
         for (const { texture, frameWidth, frameHeight, partsSize } of enemies) {
@@ -78,9 +97,13 @@ export class PreloadScene extends Scene {
     }
 
     create () {
+        const screen = document.getElementById("loading-screen");
+        if (this.readyFiles < this.load.totalToLoad) {
+            document.getElementById("loading-status").textContent = "게임 자원을 불러오지 못했습니다";
+            screen.classList.add("failed");
+            return;
+        }
         createHullFrames(this.textures);
-        this.add.text(20, 20, "Loading game...");
-        this.scene.start("PlayingScene");
 
         /**
          * 애니메이션
@@ -131,5 +154,8 @@ export class PreloadScene extends Scene {
             repeat: 0,
         });
 
+        // 마을과 전차를 생성하는 동안에도 로딩 화면을 유지한다.
+        this.scene.get("PlayingScene").events.once("render", () => screen.remove());
+        this.scene.start("PlayingScene");
     }
 }

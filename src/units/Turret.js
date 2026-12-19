@@ -1,5 +1,4 @@
-import { TankArmor, gunHeight, modelHeading } from "./TankArmor";
-import { worldDepth } from "../scenes/Village";
+import { TankArmor, deckHeight, gunHeight, modelHeading } from "./TankArmor.js";
 
 export default class Turret extends TankArmor {
     constructor(player) {
@@ -25,8 +24,9 @@ export default class Turret extends TankArmor {
     }
 
     syncMount() {
-        this.setPosition(this.player.x, this.player.y - gunHeight + this.player.chassisOffset);
-        this.setDepth(worldDepth(this.player.y) + 0.0001);
+        const hull = this.player.armor;
+        this.setPosition(hull.x, hull.y - (gunHeight - deckHeight));
+        this.setDepth(hull.depth + 0.0001);
     }
 
     aimAt(pointer) {

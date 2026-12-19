@@ -196,6 +196,18 @@ export class PlayingScene extends Scene {
         this.m_aimGraphics = this.add.graphics();
         this.m_aimGraphics.setDepth(24);
 
+        // Arcade가 이동을 반영하고 Player가 차체를 그린 뒤 같은 좌표로 포탑과 조준선을 맞춘다.
+        const syncTurret = () => {
+            if (this.m_isPaused || this.m_isGameOver) {
+                this.m_turret.syncMount();
+                return;
+            }
+            this.m_turret.aimAt(this.input.activePointer);
+            this._drawAimLine();
+        };
+        this.events.on("postupdate", syncTurret);
+        this.events.once("shutdown", () => this.events.off("postupdate", syncTurret));
+
         /**
          * 탄약 표시 UI (카메라에 고정)
          * 무기별로 색을 따로 주기 위해 줄마다 별도 텍스트 객체 사용
@@ -328,8 +340,6 @@ export class PlayingScene extends Scene {
          */
         pointer.updateWorldPoint(this.cameras.main);
 
-        this.m_turret.aimAt(pointer);
-
         this.waves.advance(delta, this.regularEnemyCount, this.spawnEnemy, this.spawnBoss);
         let row = 0;
         for (const hud of this.bosses.values()) hud.update(row++, this.m_player);
@@ -342,7 +352,6 @@ export class PlayingScene extends Scene {
         this.trackMarks.update(this.m_player, delta);
         drawTracers(this.tracers, this.m_bullets.getChildren());
 
-        this._drawAimLine();
         this._updateAmmoText();
         this._updateLevelText();
         this._updateMoneyText();

@@ -14,6 +14,84 @@ body {
     align-items: center;
 }
 
+#loading-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(ellipse at center, #192f3c, #08131d 70%);
+    color: #eef7ff;
+    font: 16px system-ui, sans-serif;
+}
+
+.loading-panel {
+    width: min(520px, 86vw, 165vh);
+}
+
+.loading-panel svg {
+    display: block;
+    width: 100%;
+    mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+}
+
+.loading-readout {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 14px 0 12px;
+}
+
+#loading-value {
+    font: bold 17px monospace;
+    color: #ffda89;
+}
+
+#loading-bar {
+    position: relative;
+    overflow: hidden;
+    height: 10px;
+    background: #2b414e;
+}
+
+#loading-bar::before, #loading-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #ffda89;
+    width: var(--progress, 25%);
+}
+
+#loading-bar::after {
+    width: 100%;
+    background: repeating-linear-gradient(90deg, transparent 0 3.5%, #0e1b26 3.5% 4%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #loading-bar:not([aria-valuenow])::before {
+        animation: engine-boot 1.2s ease-in-out infinite alternate;
+    }
+    @keyframes engine-boot {
+        to { transform: translateX(300%); }
+    }
+}
+
+.loading-retry, .failed #loading-bar, .failed #loading-value {
+    display: none;
+}
+
+.failed .loading-retry {
+    display: block;
+    background: #ffda89;
+    color: #10202b;
+    padding: 8px 14px;
+    border-radius: 4px;
+    text-decoration: none;
+    font-weight: bold;
+}
+
 #controls {
     position: fixed;
     top: 16px;

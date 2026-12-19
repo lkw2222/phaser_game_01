@@ -1,14 +1,67 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
 <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="./style.css">
-    <title>Phaser - Template</title>
+    <title>M48 패튼 · 좀비 생존전</title>
 </head>
 
 <body>
+    <div id="loading-screen">
+        <div class="loading-panel">
+            <svg viewBox="0 0 260 96" aria-hidden="true" shape-rendering="crispEdges">
+                <defs>
+                    <g id="wheel">
+                        <circle r="6" fill="#242f32"/>
+                        <circle r="4" fill="#667264"/>
+                        <circle r="2" fill="#374544"/>
+                    </g>
+                </defs>
+                <circle cx="202" cy="28" r="24" fill="#eab25c" opacity=".08"/>
+                <circle cx="202" cy="28" r="15" fill="#ffda89"/>
+                <path fill="#263b46" d="M0 70l28-14 12 3 33-17 49 15 27-4 44-23 16 5 12-6 39 16V89H0z"/>
+                <path fill="#172933" d="M0 77l45-17 27 7 52-11 36 15 76-22 24 8v32H0z"/>
+                <g fill="#0b161e">
+                    <path d="M0 79h24V66h-5l8-6h16l8 6h-4v13h150v-9h-4l7-5h12l6 5h-3v9h12V63h-4l7-5h20l8 5h-5v16h7v11H0z"/>
+                    <path d="M13 32h2v48h-2zM8 38h12v2H8zM244 39h2v41h-2zM240 44h10v2h-10z"/>
+                    <path d="M0 44l14-6q110 37 231 6l15 6" fill="none" stroke="#0b161e"/>
+                </g>
+                <path fill="#e5b163" d="M28 69h5v3h-5zm7 0h2v3h-2zm167 4h3v2h-3zm30-6h6v3h-6zm9 0h5v3h-5z"/>
+                <g fill="#111c22">
+                    <path d="M54 67v-9h14v-5h12V39h10l9-7h10v-8h7V12h2v8h17v2h-17v2h7l5 8h7l9 8h6v4l62-4v5l-62 5v4h10l19 12-16 16H70z"/>
+                    <path fill="#778063" d="M84 41h9l8-7h31l11 8h6v9h-46l-7-4H84zM111 31v-5h14v5z"/>
+                    <path fill="#485640" d="M82 44h11l8-5h12v8h28v6H99l-7-4H82zM149 45l64-4v3l-64 5z"/>
+                    <path fill="#a5a676" d="M112 26h11v2h-11zM100 34h31v2h-31zM152 44l60-4v1l-60 4z"/>
+                    <path fill="#788364" d="M58 60h13v-5h88l15 9H58z"/>
+                    <path fill="#465241" d="M68 68l4-10h75l17 8-9 6H79z"/>
+                    <path fill="#c8bd83" d="M73 55h85v2H73zM58 63h113v2H58z"/>
+                    <path fill="#ffdb83" d="M165 59h5v3h-5z"/>
+                    <path fill="#394548" d="M59 67h113l-12 15H73z"/>
+                    <use href="#wheel" x="80" y="74"/><use href="#wheel" x="94" y="74"/>
+                    <use href="#wheel" x="108" y="74"/><use href="#wheel" x="122" y="74"/>
+                    <use href="#wheel" x="136" y="74"/><use href="#wheel" x="150" y="74"/>
+                    <path d="M74 83h84" stroke="#849178" stroke-width="2" stroke-dasharray="4 2"/>
+                </g>
+            </svg>
+            <div class="loading-readout">
+                <strong id="loading-status" role="status">게임 엔진 불러오는 중</strong>
+                <span id="loading-value" aria-hidden="true"></span>
+                <a href="" class="loading-retry">다시 시도</a>
+            </div>
+            <div id="loading-bar" role="progressbar" aria-labelledby="loading-status"></div>
+        </div>
+    </div>
+    <script>
+        // 번들 자체를 받지 못한 경우에도 다시 시도할 수 있도록 한다.
+        document.addEventListener("DOMContentLoaded", () => {
+            if (!document.querySelector("#game-container canvas")) {
+                document.getElementById("loading-status").textContent = "게임을 시작할 수 없습니다";
+                document.getElementById("loading-screen").classList.add("failed");
+            }
+        });
+    </script>
     <div id="app">
         <div id="game-container"></div>
     </div>
@@ -27,6 +80,5 @@
             <li><span class="key">1~9</span> <span class="key">0</span> 아이템 사용</li>
         </ul>
     </div>
-    <!-- <script type="module" src="src/main.js"></script> -->
 </body>
 </html>
