@@ -77,6 +77,9 @@ export class PlayingScene extends Scene {
         this.events.once("shutdown", () => this.events.off("prerender", assignCamera));
 
         this.waves = new WaveManager();
+        this.music = this.registry.get("soundtrack");
+        this.music.setQuiet(false);
+        this.music.play("night");
         this.dayNight = dayNightAt(0);
         this.village = createVillage(this, Config.mapWidth, Config.mapHeight);
 
@@ -341,6 +344,7 @@ export class PlayingScene extends Scene {
         pointer.updateWorldPoint(this.cameras.main);
 
         this.waves.advance(delta, this.regularEnemyCount, this.spawnEnemy, this.spawnBoss);
+        this.music.battle(this.waves, this.bosses.size, this.escapeZone);
         let row = 0;
         for (const hud of this.bosses.values()) hud.update(row++, this.m_player);
         this.dayNight = dayNightAt(this.waves.elapsedMs);
@@ -404,6 +408,7 @@ export class PlayingScene extends Scene {
     gameOver(escaped = false) {
         if (this.m_isGameOver) return;
         this.m_isGameOver = true;
+        this.music.play(escaped ? "escape" : null);
         this.smoke.refreshMarks();
         this.artillery.cancel();
         this.artillery.stop();
@@ -429,6 +434,7 @@ export class PlayingScene extends Scene {
      * 게임을 멈추고 오버레이 모드로 진입한다. (ESC/상점/레벨업 공통)
      */
     _enterPause(mode) {
+        this.music.setQuiet(true);
         // 처치로 레벨업하면 해당 프레임의 씬 update가 생략된다.
         this.smoke.refreshMarks();
         this.artillery.pause();
@@ -461,6 +467,7 @@ export class PlayingScene extends Scene {
     }
 
     resumeGame() {
+        this.music.setQuiet(false);
         this.artillery.resume();
         this.gunship.resume();
         if (this.m_player.skidSound.isPaused) this.m_player.skidSound.resume();

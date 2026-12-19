@@ -210,9 +210,27 @@ test("벽을 따라 스치는 움직임은 유지하고 정면 충돌은 멈춘�
     }
 });
 
+test("네 방향 모두 정면에서 15도 이내일 때만 멈추고 대각선으로는 벽을 따라 진행한다", () => {
+    for (const [side, dx, dy] of [["right", 1, 0], ["left", -1, 0], ["down", 0, 1], ["up", 0, -1]]) {
+        const wall = { ...free, [side]: true };
+        for (const speed of [0.1, 50, 161]) {
+            for (const degrees of [-45, -20, -14, 0, 14, 20, 45, 90, 180]) {
+                const angle = degrees * Math.PI / 180;
+                const normal = speed * Math.cos(angle);
+                const along = speed * Math.sin(angle);
+                const velocity = { x: dx * normal - dy * along, y: dy * normal + dx * along };
+                assert.equal(shouldStopOnContact(wall, velocity), Math.abs(degrees) <= 15,
+                    `${side} ${degrees}도 속도 ${speed}`);
+            }
+        }
+    }
+});
+
 test("모서리에서 멈춘 뒤 후진으로 빠져나갈 수 있다", () => {
     const corner = { ...free, up: true, left: true };
     assert.equal(shouldStopOnContact(corner, { x: -30, y: -80 }), true);
+    assert.equal(shouldStopOnContact(corner, { x: -50, y: -50 }), true);
+    assert.equal(shouldStopOnContact(corner, { x: 50, y: -50 }), false);
     assert.equal(shouldStopOnContact(corner, { x: 15, y: 40 }), false);
 });
 

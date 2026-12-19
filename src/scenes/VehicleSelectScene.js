@@ -15,6 +15,10 @@ export class VehicleSelectScene extends Scene {
     }
 
     create() {
+        const music = this.registry.get("soundtrack");
+        music.setQuiet(false);
+        music.play("ready");
+        music.prepare("night");
         const controls = document.getElementById("controls");
         controls.hidden = true;
         this.events.once("shutdown", () => { controls.hidden = false; });
@@ -40,6 +44,13 @@ export class VehicleSelectScene extends Scene {
                 targets: spark, x: x + 26, y: y - 40, alpha: { from: 0, to: 0.85 },
                 delay: i * 130, duration: 1700 + i * 173 % 1400, ease: "Sine.easeInOut", yoyo: true, repeat: -1
             });
+        }
+
+        if (this.sound.locked && this.sound.context) {
+            const hint = this.label(cx, 700, "배경을 클릭하면 음악이 재생됩니다", 16, "#b6ced9");
+            const hide = () => hint.destroy();
+            this.sound.once("unlocked", hide);
+            this.events.once("shutdown", () => this.sound.off("unlocked", hide));
         }
 
         let starting = false;

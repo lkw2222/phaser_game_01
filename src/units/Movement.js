@@ -5,6 +5,7 @@ const BRAKE_MS = 500;
 const SHIFT_MS = 200;
 export const BASE_TURN_RATE = 34.5 * 1.15;
 const DRIFT_THRESHOLD = 0.8;
+const HEAD_ON_COS = Math.cos(15 * Math.PI / 180);
 
 // 키를 놓으면 현재 속도를 유지한다. 반대 방향 입력이 계속될 때만 정지 후 반대 기어로 전환한다.
 export class Drive {
@@ -130,12 +131,13 @@ export function shouldCollideWithObstacle(player, obstacle) {
         : tank.right > base.left + margin && tank.left < base.right - margin;
 }
 
-// 벽과 이루는 각도가 30도 이하면 Arcade의 충돌 분리에 맡겨 벽을 따라 이동한다.
-// 정면 충돌과 두 방향이 막힌 모서리에서는 멈춘다. 후진도 실제 진행 방향으로 판정한다.
+// 실제 진행 방향이 충돌면의 수직 방향에서 15도 이내일 때만 구동을 멈춘다.
+// 비스듬한 접촉은 Arcade가 벽 쪽 움직임만 막고, 양쪽이 막힌 모서리는 정지한다.
 export function shouldStopOnContact(blocked, { x, y }) {
     const intoX = (blocked.left && x < 0) || (blocked.right && x > 0);
     const intoY = (blocked.up && y < 0) || (blocked.down && y > 0);
     if (!intoX && !intoY) return false;
-    const threshold = Math.hypot(x, y) * 0.5;
-    return (intoX && Math.abs(x) > threshold) || (intoY && Math.abs(y) > threshold);
+    if (intoX && intoY) return true;
+    const normalSpeed = Math.abs(intoX ? x : y);
+    return normalSpeed >= Math.hypot(x, y) * HEAD_ON_COS;
 }

@@ -2,6 +2,7 @@ import { Scene } from 'phaser';
 import { ENEMY_DATA } from "../enemies/EnemyData";
 import { BOSSES } from "../enemies/BossData";
 import { createHullFrames } from "../units/HullArt";
+import Soundtrack from "../audio/Soundtrack";
 
 const enemies = [...Object.values(ENEMY_DATA), ...BOSSES];
 
@@ -155,6 +156,7 @@ export class PreloadScene extends Scene {
             repeat: 0,
         });
 
+        this.registry.set("soundtrack", new Soundtrack(this.sound, this.game.events));
         this.scene.get("VehicleSelectScene").events.once("render", () => screen.remove());
         this.scene.start("VehicleSelectScene");
     }
