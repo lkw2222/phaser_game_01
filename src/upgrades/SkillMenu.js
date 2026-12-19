@@ -1,5 +1,5 @@
 import {
-    UPGRADE_DATA, BASIC_MAX, ADVANCED_MAX, UNLOCK_AT, BRANCH_LIMIT, branches, cumulativePercent
+    UPGRADE_DATA, maxLevel, hasAdvanced, UNLOCK_AT, BRANCH_LIMIT, branches, cumulativePercent
 } from "./UpgradeData.js";
 
 // 9×9 픽셀 문양. 한 줄을 9비트로 읽는다.
@@ -12,6 +12,7 @@ const ICONS = {
     bulletSpeed: [0, 0, 30, 223, 511, 223, 30, 0, 0],
     splashRadius: [16, 146, 84, 56, 511, 56, 84, 146, 16],
     subPierce: [68, 68, 68, 6, 511, 6, 68, 68, 68],
+    mastery: [16, 56, 254, 124, 108, 257, 198, 108, 56],
     critical: [16, 16, 56, 124, 511, 124, 56, 16, 16],
     execute: [3, 7, 14, 156, 88, 48, 104, 196, 128],
     frenzy: [16, 24, 88, 124, 238, 254, 214, 198, 108],
@@ -94,7 +95,7 @@ export function showSkillMenu(scene, level, choices, select) {
         const x = cx + (i - (choices.length - 1) / 2) * 300;
         const parent = UPGRADE_DATA.find(item => item.key === up.parent);
         const n = counts[up.key] || 0;
-        const max = parent ? ADVANCED_MAX : BASIC_MAX;
+        const max = maxLevel(up);
         const accent = parent ? 0xffcd72 : 0x89c6ef;
         const ink = parent ? GOLD : "#a7d9ff";
         const plate = fixed(scene.add.graphics(), 200);
@@ -130,7 +131,7 @@ export function showSkillMenu(scene, level, choices, select) {
             `+${Math.round(up.pct * 100)}%\n누적 +${cumulativePercent(up.pct, n + 1)}%`;
         label(x, 508, effect, 16);
         let hint = n + 1 === max ? "최대 레벨 도달" : parent ? (n ? "상위 스킬 강화" : "선택 시 계열 확정") : "기본 스킬 강화";
-        if (!parent && !full && n < UNLOCK_AT) {
+        if (!full && n < UNLOCK_AT && hasAdvanced(up.key)) {
             hint = n + 1 === UNLOCK_AT ? "★ 선택 시 상위 스킬 해금" : "Lv.3에 상위 스킬 해금";
         }
         label(x, 562, hint, 14, hint.startsWith("★") ? GOLD : ink);
@@ -160,13 +161,13 @@ export function showSkillSummary(scene) {
     label(left, 208, "기본 스킬", 19, "#a7d9ff", 0);
     label(right, 208, `상위 스킬    ${owned.length} / ${BRANCH_LIMIT}`, 19, GOLD, 0);
     UPGRADE_DATA.forEach((up, i) => {
-        const n = counts[up.key] || 0, y = 254 + i * 42;
+        const n = counts[up.key] || 0, y = 252 + i * 38;
         const color = n ? WHITE : "#708898";
         const effect = up.key === "subPierce" ? `${scene.m_player.skills.value("pierce") || 10}% · ${n}마리`
-            : `+${cumulativePercent(up.pct, n)}%`;
-        g.fillStyle(0x152936).fillRect(left, y - 19, 382, 38);
+            : up.summary ? up.summary(n) : `+${cumulativePercent(up.pct, n)}%`;
+        g.fillStyle(0x152936).fillRect(left, y - 17, 382, 34);
         label(left + 12, y, up.name, 16, color, 0);
-        label(left + 160, y, `Lv.${n} / ${BASIC_MAX}`, 15, color, 0);
+        label(left + 160, y, `Lv.${n} / ${maxLevel(up)}`, 15, color, 0);
         label(left + 366, y, n ? effect : "—", 15, color, 1);
     });
     for (let i = 0; i < BRANCH_LIMIT; i++) {

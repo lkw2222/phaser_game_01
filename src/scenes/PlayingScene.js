@@ -46,7 +46,7 @@ export class PlayingScene extends Scene {
         super("PlayingScene")
     }
 
-    create() {
+    create({ vehicle }) {
         /**
          * 게임 오버 상태 초기화
          * Clock(this.time)은 재시작 시 paused 값이 유지되므로 명시적으로 해제한다.
@@ -84,7 +84,7 @@ export class PlayingScene extends Scene {
          * 플레이어
          * @type {Player}
          */
-        this.m_player = new Player(this, Config.mapWidth / 2, Config.mapHeight / 2);
+        this.m_player = new Player(this, Config.mapWidth / 2, Config.mapHeight / 2, vehicle);
         this.m_turret = new Turret(this.m_player);
         this.trackMarks = new TrackMarks(this, this.m_player);
         this.tracers = this.add.graphics().setDepth(29);

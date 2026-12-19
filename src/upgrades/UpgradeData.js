@@ -3,6 +3,10 @@ const MOVE_SPEED_BONUS = 0.10;
 const SUB_PIERCE_CHANCE = 0.10;
 const pierceChanceText = `${Math.round(SUB_PIERCE_CHANCE * 100)}%`;
 
+export function masteryPercent(level = 0) {
+    return level * 25;
+}
+
 // 발사할 때 한 번만 판정하고, 성공하면 스킬 레벨만큼 적을 통과한다.
 export function rollSubPierce(level, roll = Math.random(), chance = SUB_PIERCE_CHANCE) {
     return roll < chance ? level : 0;
@@ -28,6 +32,11 @@ export const UPGRADE_DATA = [
         apply: (p) => p.upgradeSubPierce(),
         cardText: (n, chance) => `확률 ${chance ? chance + "%" : pierceChanceText}\n${n} → ${n + 1}마리`,
         summary: (n) => `${pierceChanceText} 확률로 ${n}마리 관통`
+    },
+    {
+        key: "mastery", name: "전투 숙련", maxLevel: 3,
+        cardText: n => `처치 경험치와 획득 금액\n+${masteryPercent(n)}% → +${masteryPercent(n + 1)}%`,
+        summary: n => `경험치·돈 +${masteryPercent(n)}%`
     },
 ];
 
@@ -63,15 +72,23 @@ export const ADVANCED = Object.entries(SKILLS).map(([key, data]) => ({
     key, ...data, summary: n => data.describe(data.values[n - 1], n)
 }));
 
+export function maxLevel(up) {
+    return up.maxLevel ?? (up.parent ? ADVANCED_MAX : BASIC_MAX);
+}
+
+export function hasAdvanced(key) {
+    return ADVANCED.some(up => up.parent === key);
+}
+
 export function branches(counts) {
     return ADVANCED.filter(up => counts[up.key]);
 }
 
 export function availableUpgrades(counts) {
     const owned = branches(counts);
-    const basic = UPGRADE_DATA.filter(up => (counts[up.key] || 0) < BASIC_MAX);
+    const basic = UPGRADE_DATA.filter(up => (counts[up.key] || 0) < maxLevel(up));
     const advanced = ADVANCED.filter(up => {
-        if (counts[up.key]) return counts[up.key] < ADVANCED_MAX;
+        if (counts[up.key]) return counts[up.key] < maxLevel(up);
         return counts[up.parent] >= UNLOCK_AT && owned.length < BRANCH_LIMIT
             && !owned.some(other => other.parent === up.parent);
     });
@@ -94,7 +111,7 @@ export function acquireUpgrade(player, up) {
     if (!availableUpgrades(counts).includes(up)) return false;
     up.apply?.(player);
     counts[up.key] = (counts[up.key] || 0) + 1;
-    player.unlocked = !up.parent && counts[up.key] === UNLOCK_AT ? up.key : null;
+    player.unlocked = counts[up.key] === UNLOCK_AT && hasAdvanced(up.key) ? up.key : null;
     return true;
 }
 

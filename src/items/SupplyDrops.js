@@ -3,7 +3,16 @@ import { itemIcon } from "./ItemIcon.js";
 import { SLOT_KEYS } from "./ItemSlots.js";
 
 const PICKUP_RADIUS = 46;
+const LIFETIME_MS = 30000;
+const WARNING_MS = 5000;
 const supplies = new Map(DROPS.map(drop => [drop.item.key, drop]));
+
+function dropOpacity(remaining) {
+    if (remaining >= WARNING_MS) return 1;
+    // 마지막 5초는 초당 두 번 깜박이고, 끝 1초 동안 완전히 사라진다.
+    const pulse = 0.65 + 0.35 * Math.cos((WARNING_MS - remaining) * 2 * Math.PI / 500);
+    return pulse * Math.min(1, remaining / 1000);
+}
 
 export default class SupplyDrops {
     constructor(scene) {
@@ -19,7 +28,7 @@ export default class SupplyDrops {
         const scene = this.scene;
         const icon = scene.add.image(x, y, itemIcon(scene, supplies.get(type).item)).setDepth(19);
         const shadow = scene.add.ellipse(x, y, 30, 9, 0x101923, 0.55).setDepth(3);
-        this.items.add({ x, y, type, icon, shadow });
+        this.items.add({ x, y, type, icon, shadow, expiresAt: this.elapsed + LIFETIME_MS });
     }
 
     update(delta) {
@@ -28,9 +37,10 @@ export default class SupplyDrops {
         this.elapsed += delta;
         for (const item of this.items) {
             const { x, y, type, icon, shadow } = item;
+            const remaining = item.expiresAt - this.elapsed;
             const dx = player.x - x, dy = player.y - y;
             const nearby = dx * dx + dy * dy <= PICKUP_RADIUS ** 2;
-            if (nearby && scene.village.routes.clear(player, item) && this.collect(type)) {
+            if (remaining <= 0 || (nearby && scene.village.routes.clear(player, item) && this.collect(type))) {
                 icon.destroy();
                 shadow.destroy();
                 this.items.delete(item);
@@ -38,8 +48,9 @@ export default class SupplyDrops {
             }
             // 남겨 둔 상자가 전차의 진행 방향을 가리지 않게 한다.
             const light = Math.min(1, scene.nightLighting.visibilityAt(item) * 3);
-            icon.setAlpha(nearby ? light * 0.35 : light);
-            shadow.setAlpha(light * 0.55);
+            const alpha = light * dropOpacity(remaining);
+            icon.setAlpha(nearby ? alpha * 0.35 : alpha);
+            shadow.setAlpha(alpha * 0.55);
             if (light > 0) icon.y = y - 19 - 3 * Math.sin(this.elapsed / 260 + x);
         }
     }

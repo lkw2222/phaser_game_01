@@ -26,7 +26,7 @@ export class PreloadScene extends Scene {
             bar.setAttribute("aria-valuenow", percent);
             value.textContent = percent + "%";
             if (this.readyFiles === 0) status.textContent = "게임 자원 불러오는 중";
-            if (this.readyFiles === total) status.textContent = "전장 준비 중";
+            if (this.readyFiles === total) status.textContent = "전차 선택 화면 준비 중";
         };
         this.load.once("start", update);
         this.load.on("filecomplete", () => {
@@ -34,6 +34,7 @@ export class PreloadScene extends Scene {
             update();
         });
         this.load.setPath('assets');
+        this.load.image("patton-deploy", "village/patton-deploy.png");
 
         for (const { texture, frameWidth, frameHeight, partsSize } of enemies) {
             this.load.spritesheet(texture, `village/${texture}.png`, { frameWidth, frameHeight });
@@ -154,8 +155,7 @@ export class PreloadScene extends Scene {
             repeat: 0,
         });
 
-        // 마을과 전차를 생성하는 동안에도 로딩 화면을 유지한다.
-        this.scene.get("PlayingScene").events.once("render", () => screen.remove());
-        this.scene.start("PlayingScene");
+        this.scene.get("VehicleSelectScene").events.once("render", () => screen.remove());
+        this.scene.start("VehicleSelectScene");
     }
 }

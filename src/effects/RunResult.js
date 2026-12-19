@@ -26,12 +26,17 @@ export function showRunResult(scene, escaped) {
         text(x, 29, String(value), 26, "#fff2d8");
     });
 
-    const button = text(0, 99, "재시작", 19, "#0c1a23")
-        .setPadding(58, 12).setBackgroundColor(ink).setInteractive({ useHandCursor: true });
-    button.on("pointerover", () => button.setBackgroundColor("#fff2d8"));
-    button.on("pointerout", () => button.setBackgroundColor(ink));
-    button.on("pointerdown", (pointer, x, y, event) => {
-        event.stopPropagation();
-        scene.scene.restart();
-    });
+    const button = (x, label, bg, action) => {
+        const item = text(x, 99, label, 19, "#0c1a23").setAlign("center")
+            .setFixedSize(188, 48).setPadding(0, 12, 0, 0)
+            .setBackgroundColor(bg).setInteractive({ useHandCursor: true });
+        item.on("pointerover", () => item.setBackgroundColor("#fff2d8"));
+        item.on("pointerout", () => item.setBackgroundColor(bg));
+        item.on("pointerdown", (pointer, x, y, event) => {
+            event.stopPropagation();
+            if (pointer.button === 0) action();
+        });
+    };
+    button(-104, "전차 선택", "#abc1c5", () => scene.scene.start("VehicleSelectScene"));
+    button(104, "재시작", ink, () => scene.scene.restart({ vehicle: scene.m_player.vehicle }));
 }

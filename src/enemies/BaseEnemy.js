@@ -235,12 +235,11 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         const player = this.scene.m_player;
         if (player?.active && !player.m_isDead) {
             const [min, max] = this.stats.reward;
-            const reward = Phaser.Math.Between(min, max);
-            player.skills.onKill();
-            player.gainExp(this.stats.exp);
-            player.gainMoney(reward);
+            const { exp, money } = player.skills.onKill(this.stats.exp, Phaser.Math.Between(min, max));
+            player.gainExp(exp);
+            player.gainMoney(money);
             this.scene.supplies.drop(this.x, this.y);
-            new RewardText(this.scene, this.x, this.y, reward);
+            new RewardText(this.scene, this.x, this.y, money);
         }
         this.scene.m_killCount++;
         this.destroy();

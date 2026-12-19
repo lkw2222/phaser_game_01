@@ -1,4 +1,4 @@
-import { SKILLS } from "./UpgradeData.js";
+import { SKILLS, masteryPercent } from "./UpgradeData.js";
 
 // 한 판에만 유지되는 효과와 재사용 시간. 씬이 멈추면 advance도 멈춘다.
 export default class SkillState {
@@ -9,6 +9,8 @@ export default class SkillState {
         this.frenzy = this.evade = this.evadeCooldown = this.supplyCooldown = 0;
         this.repairTime = 0;
         this.prevented = 0;
+        this.expRemainder = 0;
+        this.moneyRemainder = 0;
     }
 
     value(key) {
@@ -27,11 +29,20 @@ export default class SkillState {
         return this.frenzy ? 1 + this.value("frenzy") / 100 : 1;
     }
 
-    onKill() {
+    onKill(exp = 0, money = 0) {
         if (this.levels.frenzy && ++this.frenzyKills === 20) {
             this.frenzyKills = 0;
             this.frenzy = 5000;
         }
+        // 1 미만의 추가 보상은 100분의 1 단위로 각각 다음 처치에 이월한다.
+        const bonus = masteryPercent(this.levels.mastery);
+        this.expRemainder += exp * bonus;
+        this.moneyRemainder += money * bonus;
+        exp += Math.floor(this.expRemainder / 100);
+        money += Math.floor(this.moneyRemainder / 100);
+        this.expRemainder %= 100;
+        this.moneyRemainder %= 100;
+        return { exp, money };
     }
 
     onHit(damage) {

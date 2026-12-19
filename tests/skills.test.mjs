@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    ADVANCED, UPGRADE_DATA, acquireUpgrade, availableUpgrades, pickRandomUpgrades, rollSubPierce
+    ADVANCED, UPGRADE_DATA, acquireUpgrade, availableUpgrades, maxLevel, pickRandomUpgrades, rollSubPierce
 } from "../src/upgrades/UpgradeData.js";
 import SkillState, { weaponDamage, bounceTargets } from "../src/upgrades/SkillState.js";
 import SkillEffects from "../src/effects/SkillEffects.js";
@@ -17,10 +17,11 @@ function build(levels) {
     });
 }
 
-test("기본 8종 각각 3회 획득 시 다음 선택지에 해당 계열 2종을 보장한다", () => {
-    assert.equal(UPGRADE_DATA.length, 8);
+test("전투 숙련을 제외한 기본 8종은 3회 획득 시 해당 계열 2종을 보장한다", () => {
+    assert.equal(UPGRADE_DATA.length, 9);
     assert.equal(ADVANCED.length, 16);
     for (const basic of UPGRADE_DATA) {
+        if (basic.key === "mastery") continue;
         const earlier = { [basic.key]: 2 };
         assert.deepEqual(availableUpgrades(earlier), UPGRADE_DATA);
         const player = {
@@ -44,8 +45,42 @@ test("기본 8종 각각 3회 획득 시 다음 선택지에 해당 계열 2종�
     }
 });
 
+test("전투 숙련은 3회까지 선택할 수 있고 상위 스킬을 해금하지 않는다", () => {
+    const up = find("mastery");
+    const player = { m_upgradeCounts: {} };
+    assert.equal(maxLevel(up), 3);
+    for (const pct of [25, 50, 75]) {
+        assert.ok(acquireUpgrade(player, up));
+        const level = player.m_upgradeCounts.mastery;
+        assert.ok(up.cardText(level - 1).endsWith(`+${pct}%`));
+        assert.ok(up.summary(level).endsWith(`+${pct}%`));
+        assert.equal(player.unlocked, null);
+    }
+    assert.equal(acquireUpgrade(player, up), false);
+    assert.deepEqual(availableUpgrades(player.m_upgradeCounts), UPGRADE_DATA.filter(item => item !== up));
+});
+
+test("전투 숙련은 경험치와 돈의 소수 보상을 따로 모아 레벨당 25%씩 지급한다", () => {
+    for (let mastery = 0; mastery <= 3; mastery++) {
+        const skills = build({ mastery });
+        let exp = 0, money = 0;
+        for (let i = 1; i <= 4; i++) {
+            const gained = skills.onKill(2, 3);
+            exp += gained.exp;
+            money += gained.money;
+            assert.equal(exp, Math.floor(i * 2 * (1 + mastery / 4)));
+            assert.equal(money, Math.floor(i * 3 * (1 + mastery / 4)));
+        }
+    }
+    const s = build({ mastery: 1 });
+    assert.deepEqual(s.onKill(2, 2), { exp: 2, money: 2 });
+    s.levels.mastery = 2;
+    assert.deepEqual(s.onKill(3, 3), { exp: 5, money: 5 });
+    assert.deepEqual(s.onKill(200, 500), { exp: 300, money: 750 });
+});
+
 test("4계열을 고른 뒤에도 보유 스킬은 강화되고 모두 만렙이면 후보가 비어 있다", () => {
-    const counts = Object.fromEntries(UPGRADE_DATA.map(up => [up.key, 5]));
+    const counts = Object.fromEntries(UPGRADE_DATA.map(up => [up.key, maxLevel(up)]));
     Object.assign(counts, { critical: 3, frenzy: 2, instant: 3, bounce: 3 });
     const player = { m_upgradeCounts: counts };
     assert.deepEqual(pickRandomUpgrades(counts), [find("frenzy")]);

@@ -27,8 +27,9 @@ function createHullShadow(scene) {
 }
 
 export default class Player extends Phaser.Physics.Arcade.Sprite {
-    constructor(scene, x, y) {
+    constructor(scene, x, y, vehicle) {
         super(scene, x, y, "player");
+        this.vehicle = vehicle;
 
         /**
          * 사운드 설정
@@ -109,8 +110,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * 무기 설정
          * 발사 딜레이는 무기 데이터(fireDelay)를 따른다
          */
-        this.m_mainWeapon = new Weapon(scene, this, "cannon");
-        this.m_subWeapon  = new Weapon(scene, this, "machinegun");
+        this.m_mainWeapon = new Weapon(scene, this, vehicle.loadout.main);
+        this.m_subWeapon  = new Weapon(scene, this, vehicle.loadout.sub);
 
         this.m_leftDelay = this.m_mainWeapon.m_fireDelay;
         this.m_rightDelay = this.m_subWeapon.m_fireDelay;
@@ -122,7 +123,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         /**
          * HP 설정
          */
-        this.m_maxHp = 150;
+        this.m_maxHp = vehicle.loadout.hp;
         this.m_hp = this.m_maxHp;
         this.m_recentMeleeDamage = 0;
 

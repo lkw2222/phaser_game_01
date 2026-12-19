@@ -31,25 +31,75 @@ test("연막과 포격 요청은 즉시 발동하지 않고 상점과 같은 아
     assert.deepEqual(slots.items.slice(0, items.length), items);
 });
 
-test("빈칸이 없거나 벽에 가려진 아이템은 바닥에 남고 자리가 생기면 한 번만 획득한다", () => {
+function groundDrops() {
     const slots = new ItemSlots();
-    slots.items.fill(SHOP_DATA[0]);
-    let clear = true;
+    const sprite = () => ({
+        setDepth() { return this; },
+        setAlpha(alpha) { this.alpha = alpha; },
+        destroy() { this.destroyed = true; }
+    });
     const drops = new SupplyDrops({
+        textures: { exists: () => true }, add: { image: sprite, ellipse: sprite },
         itemBar: slots, m_player: { x: 0, y: 0 },
-        village: { routes: { clear: () => clear } }, nightLighting: { visibilityAt: () => 1 }
+        village: { routes: { clear: () => true } }, nightLighting: { visibilityAt: () => 1 }
     });
     const messages = [];
     drops.showMessage = message => messages.push(message);
-    const sprite = { setAlpha() {}, destroy() {} };
-    drops.items.add({ type: "artillery", x: 10, y: 0, icon: sprite, shadow: sprite });
+    return { drops, slots, messages };
+}
+
+test("드롭마다 25초 후 깜박이고 30초에 아이콘과 그림자가 함께 사라진다", () => {
+    const { drops } = groundDrops();
+    drops.drop(100, 0, 0);
+    drops.update(10000);
+    drops.drop(200, 0, 0.02);
+    const [ammo, hp] = drops.items;
+    drops.update(15000);
+    assert.equal(ammo.icon.alpha, 1);
+    drops.update(250);
+    assert.ok(ammo.icon.alpha > 0 && ammo.icon.alpha < 0.5);
+    assert.equal(ammo.shadow.alpha, ammo.icon.alpha * 0.55);
+    assert.equal(hp.icon.alpha, 1);
+    drops.update(250);
+    assert.equal(ammo.icon.alpha, 1);
+    drops.update(4499);
+    assert.ok(ammo.icon.alpha < 0.01 && drops.items.has(ammo));
+    drops.update(1);
+    assert.ok(ammo.icon.destroyed && ammo.shadow.destroyed);
+    assert.deepEqual([...drops.items], [hp]);
+    drops.scene.nightLighting.visibilityAt = () => 0;
+    drops.update(9999);
+    assert.equal(hp.icon.alpha, 0);
+    drops.update(16);
+    assert.equal(drops.items.size, 0);
+});
+
+test("만료 직전까지 획득할 수 있고 만료된 드롭은 슬롯에 들어가지 않는다", () => {
+    const { drops, slots, messages } = groundDrops();
+    drops.drop(100, 0, 0.045);
+    drops.drop(200, 0, 0.03);
+    drops.update(29998);
+    drops.scene.m_player.x = 100;
+    drops.update(1);
+    drops.scene.m_player.x = 200;
+    drops.update(1);
+    assert.equal(drops.items.size, 0);
+    assert.equal(slots.items[0].key, "gunship");
+    assert.equal(slots.items[1], null);
+    assert.equal(messages.length, 1);
+});
+
+test("빈칸이 없거나 벽에 가려진 아이템은 바닥에 남고 자리가 생기면 한 번만 획득한다", () => {
+    const { drops, slots, messages } = groundDrops();
+    slots.items.fill(SHOP_DATA[0]);
+    drops.drop(10, 0, 0.042);
     drops.update(16);
     assert.equal(drops.items.size, 1);
     slots.items[9] = null;
-    clear = false;
+    drops.scene.village.routes.clear = () => false;
     drops.update(16);
     assert.equal(drops.items.size, 1);
-    clear = true;
+    drops.scene.village.routes.clear = () => true;
     drops.update(16);
     drops.update(16);
     assert.equal(drops.items.size, 0);
