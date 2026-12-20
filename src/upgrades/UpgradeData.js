@@ -84,10 +84,15 @@ export function branches(counts) {
     return ADVANCED.filter(up => counts[up.key]);
 }
 
-export function availableUpgrades(counts) {
+export function basicUpgrades(loadout) {
+    return UPGRADE_DATA.filter(up => !loadout?.disabledSkills?.includes(up.key));
+}
+
+export function availableUpgrades(counts, loadout) {
     const owned = branches(counts);
-    const basic = UPGRADE_DATA.filter(up => (counts[up.key] || 0) < maxLevel(up));
+    const basic = basicUpgrades(loadout).filter(up => (counts[up.key] || 0) < maxLevel(up));
     const advanced = ADVANCED.filter(up => {
+        if (loadout?.disabledSkills?.includes(up.parent)) return false;
         if (counts[up.key]) return counts[up.key] < maxLevel(up);
         return counts[up.parent] >= UNLOCK_AT && owned.length < BRANCH_LIMIT
             && !owned.some(other => other.parent === up.parent);
@@ -95,8 +100,8 @@ export function availableUpgrades(counts) {
     return [...basic, ...advanced];
 }
 
-export function pickRandomUpgrades(counts, unlocked, random = Math.random) {
-    const pool = availableUpgrades(counts);
+export function pickRandomUpgrades(counts, unlocked, random = Math.random, loadout) {
+    const pool = availableUpgrades(counts, loadout);
     for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(random() * (i + 1));
         [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -108,7 +113,7 @@ export function pickRandomUpgrades(counts, unlocked, random = Math.random) {
 
 export function acquireUpgrade(player, up) {
     const counts = player.m_upgradeCounts;
-    if (!availableUpgrades(counts).includes(up)) return false;
+    if (!availableUpgrades(counts, player.vehicle?.loadout).includes(up)) return false;
     up.apply?.(player);
     counts[up.key] = (counts[up.key] || 0) + 1;
     player.unlocked = counts[up.key] === UNLOCK_AT && hasAdvanced(up.key) ? up.key : null;

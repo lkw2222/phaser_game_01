@@ -1,5 +1,6 @@
 import Bullet from "../effects/Bullet";
 import GunBullet from "../effects/GunBullet";
+import BradleyRound from "./BradleyRound";
 import { playObstacleImpact } from "../effects/ObstacleImpact";
 import { muzzleFlash } from "../effects/CombatEffects";
 
@@ -9,6 +10,7 @@ import { muzzleFlash } from "../effects/CombatEffects";
  */
 export const WEAPON_DATA = {
     "cannon" : {
+        label: "주포",
         bulletClass : Bullet,
         soundKey : "artillery_shot",
         soundConfig : { volume: 0.8, detune: -400 },
@@ -16,11 +18,24 @@ export const WEAPON_DATA = {
         maxAmmo : 30 // 기본 상태에서 양쪽 모두 연속 사용 약 45초
     },
     "machinegun" : {
+        label: "보조",
         bulletClass : GunBullet,
         soundKey : "machinegun_shot",
         soundConfig : { volume: 0.7, detune: 800 },
         fireDelay : 150,
         maxAmmo : 300
+    },
+    m242: {
+        label: "M242", bulletClass: BradleyRound,
+        soundKey: "gunship-40", soundConfig: { volume: 0.44, rate: 1.35 },
+        fireDelay: 300, maxAmmo: 120, speed: 800,
+        damage: 22, splash: 9, radius: 44
+    },
+    tow: {
+        label: "TOW", bulletClass: BradleyRound, guided: true,
+        soundKey: "tow-launch", soundConfig: { volume: 0.58 },
+        fireDelay: 2400, maxAmmo: 8, speed: 320,
+        damage: 320, splash: 140, radius: 128
     }
 };
 
@@ -31,6 +46,7 @@ export default class Weapon {
         this.m_scene = scene;
         this.m_owner = owner;
         this.m_name = name;
+        this.label = data.label;
         this.m_BulletClass = data.bulletClass;
         this.m_fireDelay = data.fireDelay;
         this.m_maxAmmo = data.maxAmmo;
@@ -63,6 +79,12 @@ export default class Weapon {
         this.m_sound.play();
         const turret = this.m_scene.m_turret;
         turret.aimAt(pointer);
+        if (this.m_BulletClass === BradleyRound) {
+            const data = WEAPON_DATA[this.m_name];
+            const muzzle = data.guided ? turret.secondaryMuzzle() : turret.muzzle();
+            new BradleyRound(this.m_scene, muzzle, pointer, data);
+            return;
+        }
         const heavy = this.m_name === "cannon";
         const muzzle = heavy ? turret.muzzle() : turret.secondaryMuzzle();
         const contact = this.m_scene.village.routes.firstContact(this.m_owner, muzzle);

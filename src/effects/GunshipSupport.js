@@ -1,4 +1,4 @@
-import { AirSupport, APPROACH_MS, ATTACK_MS, END_MS, EXIT_MS, GUNS, SUPPORT_RADIUS,
+import { AirSupport, APPROACH_MS, ATTACK_MS, END_MS, EXIT_MS, GUNS, GUNSHIP_ITEM, SUPPORT_RADIUS,
     flightPose, hitArea } from "../items/Gunship.js";
 import { GunshipArt } from "./GunshipArt.js";
 import { artilleryImpact, impactFlash } from "./CombatEffects";
@@ -46,7 +46,7 @@ function createHud(scene) {
     }).setOrigin(0, 0.5);
     const time = label(198, 16, "", "#fff6d9").setOrigin(1, 0.5);
     const bar = scene.add.rectangle(10, 54, 188, 3, 0xffca68).setOrigin(0, 0.5);
-    panel.add([frame, bar, label(10, 16, "AC-130U", "#ffda83"), time]);
+    panel.add([frame, bar, label(10, 16, GUNSHIP_ITEM.name, "#ffda83"), time]);
     const lamps = GUNS.map((gun, i) => {
         const x = 14 + i * 62;
         const lamp = scene.add.circle(x, 38, 4, gun.color);

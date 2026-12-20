@@ -13,7 +13,7 @@ export const GUNS = [
 ];
 
 export const GUNSHIP_ITEM = {
-    key: "gunship", name: "AC-130 지원", color: "#ffda75", price: 1500,
+    key: "gunship", name: "공중지원", color: "#ffda75", price: 1500,
     targeted: true, targetRadius: SUPPORT_RADIUS,
     description: `반경 ${SUPPORT_RADIUS}px · ${ATTACK_MS / 1000}초간 집중 공격`,
     apply(player, point) {

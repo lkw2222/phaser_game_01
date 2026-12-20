@@ -1,5 +1,5 @@
 import {
-    UPGRADE_DATA, maxLevel, hasAdvanced, UNLOCK_AT, BRANCH_LIMIT, branches, cumulativePercent
+    UPGRADE_DATA, basicUpgrades, maxLevel, hasAdvanced, UNLOCK_AT, BRANCH_LIMIT, branches, cumulativePercent
 } from "./UpgradeData.js";
 
 // 9×9 픽셀 문양. 한 줄을 9비트로 읽는다.
@@ -160,7 +160,7 @@ export function showSkillSummary(scene) {
     const left = cx - 399, right = cx + 16;
     label(left, 208, "기본 스킬", 19, "#a7d9ff", 0);
     label(right, 208, `상위 스킬    ${owned.length} / ${BRANCH_LIMIT}`, 19, GOLD, 0);
-    UPGRADE_DATA.forEach((up, i) => {
+    basicUpgrades(scene.m_player.vehicle.loadout).forEach((up, i) => {
         const n = counts[up.key] || 0, y = 252 + i * 38;
         const color = n ? WHITE : "#708898";
         const effect = up.key === "subPierce" ? `${scene.m_player.skills.value("pierce") || 10}% · ${n}마리`

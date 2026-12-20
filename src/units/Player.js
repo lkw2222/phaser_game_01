@@ -10,10 +10,10 @@ import { impactFlash } from "../effects/CombatEffects";
 import { BASE_TURN_RATE, Drive, shouldStopOnContact, speedPercent } from "./Movement";
 
 // Canvas에서도 차체 무늬가 남지 않도록 프레임의 알파만 복사한다.
-function createHullShadow(scene) {
-    const key = "hull-shadow";
+function createHullShadow(scene, textureKey) {
+    const key = textureKey + "-shadow";
     if (!scene.textures.exists(key)) {
-        const frame = scene.textures.getFrame("player", 0);
+        const frame = scene.textures.getFrame(textureKey, 0);
         const { cutX, cutY, cutWidth: w, cutHeight: h } = frame;
         const texture = scene.textures.createCanvas(key, w, h);
         const ctx = texture.getContext();
@@ -54,12 +54,12 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.setDepth(worldDepth(y));
         this.setVisible(false);
         this.setAngle(28);
-        this.armor = new TankArmor(scene, false);
+        this.armor = new TankArmor(scene, false, vehicle.id);
         this.driveLights = new DriveLights(this.armor, PITCH, deckHeight);
         this.drive = new Drive();
         this.bounceMs = 0;
         this.chassisOffset = 0;
-        const shadowImage = createHullShadow(scene);
+        const shadowImage = createHullShadow(scene, this.armor.roof.texture.key);
         this.m_shadow = scene.add.container(x + 5, y + 4, [shadowImage])
             .setScale(1.55, 0.85).setAlpha(0.65).setDepth(2);
         const syncArmor = () => {
@@ -92,8 +92,9 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
          * m_isMove : 이동 여부
          */
         this.m_followers = scene.add.group();
-        this.m_maxSpeed = 100;
-        this.m_minSpeed = -50;
+        // Drive는 최고 속도에 비례해 가속하므로 브래들리의 가속도도 20% 높아진다.
+        this.m_maxSpeed = vehicle.loadout.speed;
+        this.m_minSpeed = -vehicle.loadout.speed / 2;
         this.m_turnSpeed = BASE_TURN_RATE;
         this.m_isMove = false;
 

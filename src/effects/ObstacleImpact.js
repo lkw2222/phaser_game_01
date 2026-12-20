@@ -1,4 +1,4 @@
-import { impactFlash } from "./CombatEffects";
+import { impactFlash } from "./CombatEffects.js";
 
 // The physics body has already moved this frame. Pin the flash to the
 // obstacle's surface, including glancing hits where only the sprite edge overlaps.

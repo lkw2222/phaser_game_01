@@ -28,7 +28,7 @@ export default class SkillEffects {
         const distance = Math.hypot(bullet.x - bullet.start.x, bullet.y - bullet.start.y);
         const result = weaponDamage(this.skills, enemy, base, distance, direct, this.scene.bosses.has(enemy));
         enemy.hit({ ...result, m_isExplosive: bullet.m_isExplosive }, result.damage);
-        if (!enemy.m_canHit && bullet.m_isExplosive && this.skills.levels.chain) {
+        if (!enemy.m_canHit && bullet.m_isExplosive && !bullet.guided && this.skills.levels.chain) {
             if (!bullet.chainState) bullet.chainState = {
                 left: 3, damage: bullet.m_dmg, scale: bullet.m_blastScale
             };

@@ -2,11 +2,11 @@ import { TankArmor, deckHeight, gunHeight, modelHeading } from "./TankArmor.js";
 
 export default class Turret extends TankArmor {
     constructor(player) {
-        super(player.scene, true);
+        super(player.scene, true, player.vehicle.id);
         this.player = player;
         this.secondaryShadow = new Phaser.GameObjects.Ellipse(player.scene, 0, 0, 11, 16, 0x101520, 0.65);
-        this.secondary = new Phaser.GameObjects.Sprite(player.scene, 0, 0, "secondary");
-        this.secondary.setOrigin(0.5, 0.74);
+        this.secondary = new Phaser.GameObjects.Sprite(player.scene, 0, 0, this.bradley ? "bradley-launcher" : "secondary");
+        this.secondary.setOrigin(0.5, this.bradley ? 0.5 : 0.74);
         this.roof.parentContainer.add([this.secondaryShadow, this.secondary]);
         player.m_followers.add(this);
         this.syncMount();
@@ -17,8 +17,9 @@ export default class Turret extends TankArmor {
         super.draw(rotation, frame);
         // Rotate the mount in the roof plane, then raise the sprite above its shadow.
         const heading = this.roof.rotation;
-        const x = -9 * Math.cos(heading);
-        const y = -9 * Math.sin(heading);
+        const offset = this.bradley ? -14 : -9;
+        const x = offset * Math.cos(heading);
+        const y = offset * Math.sin(heading);
         this.secondaryShadow.setPosition(x, y).setRotation(heading);
         this.secondary.setPosition(x, y - 3).setRotation(heading);
     }

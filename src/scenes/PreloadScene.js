@@ -36,6 +36,10 @@ export class PreloadScene extends Scene {
         });
         this.load.setPath('assets');
         this.load.image("patton-deploy", "village/patton-deploy.png");
+        this.load.spritesheet("bradley-hull", "village/bradley-hull.png", { frameWidth: 40, frameHeight: 54 });
+        for (const key of ["bradley-deploy", "bradley-turret", "bradley-launcher", "m242-round", "tow-missile"]) {
+            this.load.image(key, `village/${key}.png`);
+        }
 
         for (const { texture, frameWidth, frameHeight, partsSize } of enemies) {
             this.load.spritesheet(texture, `village/${texture}.png`, { frameWidth, frameHeight });
@@ -91,6 +95,7 @@ export class PreloadScene extends Scene {
         this.load.audio("tank_move", "sounds/effect/tank_move.mp3");
         this.load.audio("track_skid", "sounds/effect/track_skid.wav");
         this.load.audio("artillery_shot", "sounds/effect/artillery_shot.mp3");
+        this.load.audio("tow-launch", "sounds/effect/tow-launch.wav");
         for (const name of ["incoming", "impact-1", "impact-2", "impact-3", "gunship-engine", "gunship-gau", "gunship-40"]) {
             this.load.audio(name, `sounds/effect/${name}.wav`);
         }

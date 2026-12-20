@@ -12,18 +12,23 @@ export function modelHeading(rotation) {
 }
 
 const hull = [[-19,-18],[-12,-26],[12,-26],[19,-18],[19,26],[-19,26]];
+const bradleyHull = [[-19,-22],[-15,-26],[15,-26],[19,-22],[19,26],[-19,26]];
+const bradleyTurret = [[-12,-6],[-6,-12],[6,-12],[12,-6],[12,11],[9,14],[-9,14],[-12,11]];
 const turret = Array.from({ length: 20 }, (_, i) => {
     const angle = i * Math.PI / 10;
     return [14 * Math.cos(angle), 14 * Math.sin(angle)];
 });
 
 export class TankArmor extends Phaser.GameObjects.Container {
-    constructor(scene, isTurret) {
+    constructor(scene, isTurret, model) {
         super(scene);
         this.isTurret = isTurret;
+        this.bradley = model === "bradley";
+        this.outline = this.bradley ? (isTurret ? bradleyTurret : bradleyHull) : (isTurret ? turret : hull);
         this.setScale(SCALE);
         this.walls = scene.make.graphics({ add: false });
-        this.roof = scene.make.image({ key: isTurret ? "turret" : "player", add: false });
+        const key = this.bradley ? (isTurret ? "bradley-turret" : "bradley-hull") : (isTurret ? "turret" : "player");
+        this.roof = scene.make.image({ key, add: false });
         this.roof.setOrigin(0.5, isTurret ? 0.69 : 0.5);
         const plane = new Phaser.GameObjects.Container(scene, 0, 0, [this.roof]);
         plane.setScale(1, PITCH);
@@ -43,7 +48,7 @@ export class TankArmor extends Phaser.GameObjects.Container {
         });
         this.roof.setRotation(a).setFrame(frame);
         const g = this.walls.clear();
-        const outline = this.isTurret ? turret : hull;
+        const outline = this.outline;
         const h = this.isTurret ? TURRET_HEIGHT : HULL_HEIGHT;
         for (let i = 0; i < outline.length; i++) {
             const [x, y] = outline[i];
@@ -57,10 +62,10 @@ export class TankArmor extends Phaser.GameObjects.Container {
             };
             const side = ex === x;
             strip(0, 1, -1, h, 0x20262a);
-            strip(0, 1, 0, h * 0.62, side ? 0x625f38 : 0x48472e);
-            strip(0, 1, 0, 1.3, 0x99905b);
+            strip(0, 1, 0, h * 0.62, this.bradley ? 0x806849 : side ? 0x625f38 : 0x48472e);
+            strip(0, 1, 0, 1.3, this.bradley ? 0xd6ad70 : 0x99905b);
             if (this.isTurret) {
-                strip(0, 1, 1, 4.5, start.x < 0 ? 0x726933 : 0x524c27);
+                strip(0, 1, 1, 4.5, this.bradley ? 0x95764c : start.x < 0 ? 0x726933 : 0x524c27);
             } else if (side) {
                 for (let j = 0; j < 6; j++) {
                     const wheel = point((j + 0.5) / 6, 7.6);
@@ -68,6 +73,10 @@ export class TankArmor extends Phaser.GameObjects.Container {
                     g.fillStyle(0x151f24).fillEllipse(wheel.x, wheel.y, w, 8);
                     g.fillStyle(0x746e54).fillEllipse(wheel.x, wheel.y, w * 0.69, 5.5);
                     g.fillStyle(0x323c39).fillEllipse(wheel.x, wheel.y, w * 0.32, 2.8);
+                    if (this.bradley) {
+                        strip(j / 6, (j + 0.94) / 6, 1, 6, 0xa98a58);
+                        strip(j / 6, (j + 0.94) / 6, 5, 6, 0x584c38);
+                    }
                 }
             } else if (ey === y) {
                 for (const left of [0, 0.80]) {
@@ -76,7 +85,11 @@ export class TankArmor extends Phaser.GameObjects.Container {
                         strip(left, left + 0.20, k, k + 1, 0x837a61);
                     }
                 }
-                if (y < 0) {
+                if (this.bradley) {
+                    strip(0.2, 0.8, 1, 9, 0x594d39);
+                    strip(0.24, 0.76, 2, y < 0 ? 6 : 8, 0x997e55);
+                    if (y > 0) strip(0.48, 0.52, 2, 8, 0x393b2a);
+                } else if (y < 0) {
                     strip(0.2, 0.8, 1, 6, 0x878245);
                     strip(0.25, 0.75, 1, 2, 0xc1af66);
                 } else {

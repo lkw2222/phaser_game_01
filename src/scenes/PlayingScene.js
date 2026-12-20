@@ -108,6 +108,7 @@ export class PlayingScene extends Scene {
          * 총알
          */
         this.m_bullets = this.add.group();
+        this.rounds = new Set();
 
         /**
          * 적 생성
@@ -342,6 +343,7 @@ export class PlayingScene extends Scene {
          * 카메라가 플레이어를 따라 이동 중일 때도 정확하도록 매 프레임 재계산
          */
         pointer.updateWorldPoint(this.cameras.main);
+        for (const round of this.rounds) round.update(delta, pointer);
 
         this.waves.advance(delta, this.regularEnemyCount, this.spawnEnemy, this.spawnBoss);
         this.music.battle(this.waves, this.bosses.size, this.escapeZone);
@@ -566,7 +568,7 @@ export class PlayingScene extends Scene {
                 if (player.m_money < item.price) return;
                 if (item.targeted) {
                     if (item.key === "gunship" && this.gunship.active) {
-                        hint.setText("AC-130 지원이 끝나면 다시 요청할 수 있습니다");
+                        hint.setText(`${item.name}이 끝나면 다시 요청할 수 있습니다`);
                         return;
                     }
                     this.resumeGame();
@@ -620,7 +622,8 @@ export class PlayingScene extends Scene {
 
     _nextUpgrade() {
         const player = this.m_player;
-        const choices = this.pendingLevels ? pickRandomUpgrades(player.m_upgradeCounts, player.unlocked) : [];
+        const choices = this.pendingLevels
+            ? pickRandomUpgrades(player.m_upgradeCounts, player.unlocked, Math.random, player.vehicle.loadout) : [];
         if (!choices.length) {
             // 모두 만렙이어도 레벨 보상은 유지하고 빈 선택 창은 띄우지 않는다.
             this.pendingLevels = 0;
@@ -650,10 +653,10 @@ export class PlayingScene extends Scene {
         const main = this.m_player.m_mainWeapon;
         const sub = this.m_player.m_subWeapon;
 
-        this.m_ammoTextMain.setText(`주포 ${main.m_ammo} / ${main.m_maxAmmo}`);
+        this.m_ammoTextMain.setText(`${main.label} ${main.m_ammo} / ${main.m_maxAmmo}`);
         setWarningColor(this.m_ammoTextMain, main.m_ammo <= 0);
 
-        this.m_ammoTextSub.setText(`보조 ${sub.m_ammo} / ${sub.m_maxAmmo}`);
+        this.m_ammoTextSub.setText(`${sub.label} ${sub.m_ammo} / ${sub.m_maxAmmo}`);
         setWarningColor(this.m_ammoTextSub, sub.m_ammo <= 0);
     }
 
@@ -667,17 +670,25 @@ export class PlayingScene extends Scene {
 
         const dx = Math.cos(angle);
         const dy = Math.sin(angle);
-        const end = { x: ox + dx * 350, y: oy + dy * 350 };
+        const pointAim = this.m_player.m_mainWeapon.m_name === "m242";
+        const pointer = this.input.activePointer;
+        const end = pointAim ? { x: pointer.worldX, y: pointer.worldY } : { x: ox + dx * 350, y: oy + dy * 350 };
         const muzzle = { x: ox, y: oy };
-        const blocked = this.village.routes.firstContact(this.m_player, muzzle);
-        const contact = blocked || this.village.routes.firstContact(muzzle, end);
-        const length = Math.hypot((contact || end).x - ox, (contact || end).y - oy);
+        const close = pointAim && (end.x - ox) * dx + (end.y - oy) * dy < 0;
+        const start = close ? this.m_turret : muzzle;
+        const blocked = this.village.routes.firstContact(this.m_player, start);
+        const contact = blocked || this.village.routes.firstContact(start, end);
+        const length = close ? 0 : Math.hypot((contact || end).x - ox, (contact || end).y - oy);
         for (let d = 7; !blocked && d < length; d += 13) {
-            const alpha = 0.85 * (1 - d / 400);
+            const alpha = 0.85 * (1 - d / Math.max(400, length + 50));
             const x = Math.round(ox + dx * d);
             const y = Math.round(oy + dy * d);
             gfx.fillStyle(0x392018, alpha).fillCircle(x, y, 2);
             gfx.fillStyle(0xffdb81, alpha).fillRect(x - 1, y - 1, 2, 2);
+        }
+        if (pointAim && !contact) {
+            gfx.lineStyle(2, 0x16252a, 0.9).strokeCircle(end.x, end.y, 8);
+            gfx.lineStyle(1, 0xffe3a1, 1).strokeCircle(end.x, end.y, 7);
         }
         if (contact) {
             gfx.lineStyle(2, 0x451d18, 0.8).strokeCircle(contact.x, contact.y, 6);
