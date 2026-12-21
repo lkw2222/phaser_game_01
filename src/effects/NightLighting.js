@@ -161,7 +161,8 @@ export function createNightLighting(scene, player, lamps) {
         });
     }
 
-    let lastX, lastY, lastScrollX, lastScrollY, lastTick, lastRotation, lastZoom;
+    const { drawMist } = scene.village;
+    let lastX, lastY, lastScrollX, lastScrollY, lastTick, lastMistTick, lastRotation, lastZoom;
     function render() {
         // 카메라가 축소돼도 마스크는 화면 전체를 덮고 각 광원은 월드 좌표에 고정한다.
         const zoom = camera.zoom;
@@ -171,7 +172,8 @@ export function createNightLighting(scene, player, lamps) {
         const y = Math.round(player.y) - top;
         const light = scene.dayNight;
         const tick = Math.floor(Math.max(180000, light.ms) / 100);
-        if (!dirty && zoom === lastZoom && tick === lastTick && (light.fullView === 1 ||
+        const mistTick = drawMist && Math.floor(light.ms / 50);
+        if (!dirty && zoom === lastZoom && tick === lastTick && mistTick === lastMistTick && (light.fullView === 1 ||
             (left === lastScrollX && top === lastScrollY && x === lastX && y === lastY &&
                 lastRotation === player.rotation))) return;
         lastRotation = player.rotation;
@@ -185,6 +187,7 @@ export function createNightLighting(scene, player, lamps) {
             morningLight(skyCtx, width, height, light);
         }
         lastTick = tick;
+        lastMistTick = mistTick;
         dirty = false;
         lastScrollX = left;
         lastScrollY = top;
@@ -204,6 +207,8 @@ export function createNightLighting(scene, player, lamps) {
         ctx.globalAlpha = light.dark;
         ctx.fillStyle = light.shade;
         ctx.fillRect(0, 0, viewWidth, viewHeight);
+        // 안개도 어둠과 함께 걷어내 전차 주변과 전조등, 폭발의 시야를 유지한다.
+        drawMist?.(ctx, left, top, viewWidth, viewHeight, light);
         ctx.globalCompositeOperation = "destination-out";
         ctx.globalAlpha = 1;
         drawSight(ctx, x, y, light.radius);

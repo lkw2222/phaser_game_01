@@ -49,3 +49,36 @@ test("배속 진행과 시간 이동으로 같은 시각에 도달하면 조명�
     waves.seek(0);
     assert.deepEqual(dayNightAt(waves.elapsedMs), dayNightAt(0));
 });
+
+test("숲의 밤안개는 9분에 가장 짙고 일출까지 걷히며 전투 시야와 광량은 유지된다", () => {
+    let previous = dayNightAt(0, "forest");
+    assert.ok(previous.mist > 0);
+    assert.notEqual(previous.shade, dayNightAt(0).shade);
+    for (let ms = 1000; ms <= DURATION_MS; ms += 1000) {
+        const current = dayNightAt(ms, "forest");
+        const village = dayNightAt(ms);
+        for (const key of ["label", "radius", "dark", "fullView", "sun", "blast", "lamp"]) {
+            assert.equal(current[key], village[key]);
+        }
+        assert.match(current.fog, /^#[0-9a-f]{6}$/);
+        assert.ok(Math.abs(current.mist - previous.mist) < 0.01);
+        assert.ok(ms <= 540000 ? current.mist >= previous.mist : current.mist <= previous.mist);
+        previous = current;
+    }
+    assert.equal(dayNightAt(540000, "forest").mist, 1);
+    assert.equal(previous.mist, 0);
+    assert.deepEqual(dayNightAt(DURATION_MS + 1, "forest"), previous);
+});
+
+test("숲의 시간 이동과 스테이지 변경은 이전 안개와 색을 남기지 않는다", () => {
+    const waves = new WaveManager();
+    const night = dayNightAt(0, "forest");
+    waves.seek(12 * 60_000);
+    const dawn = dayNightAt(waves.elapsedMs, "forest");
+    assert.notEqual(night.fog, dawn.fog);
+    assert.ok(dawn.sun > 0);
+    waves.seek(0);
+    assert.deepEqual(dayNightAt(waves.elapsedMs, "forest"), night);
+    assert.equal(dayNightAt(0, "village").mist, 0);
+    assert.deepEqual(dayNightAt(0, "village"), dayNightAt(0));
+});

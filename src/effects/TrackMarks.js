@@ -1,5 +1,4 @@
 import { modelHeading, PITCH } from "../units/TankArmor";
-import { onRoad } from "../scenes/Village";
 import { BASE_TURN_RATE } from "../units/Movement";
 
 const SPACING = 5.5;
@@ -58,7 +57,7 @@ export default class TrackMarks {
             }
             for (let d = SPACING - track.carry; d <= distance; d += SPACING) {
                 const x = a.x + dx * d / distance, y = a.y + dy * d / distance;
-                const paved = onRoad(x, y);
+                const paved = player.scene.village.isPaved(x, y);
                 track.dustDistance += SPACING;
                 const dust = drift || track.dustDistance >= (skid > 0.3 ? 10 : 16);
                 if (dust) track.dustDistance = 0;

@@ -1,26 +1,7 @@
 import { impactFlash, muzzleFlash } from "../effects/CombatEffects.js";
 import { playObstacleImpact } from "../effects/ObstacleImpact.js";
 import { nearTargets } from "../upgrades/SkillState.js";
-
-// 한 프레임에 이동한 선분과 사각형이 처음 만나는 지점. 빠른 탄도 작은 적을 건너뛰지 않는다.
-function entry(from, dx, dy, rect) {
-    let start = 0, end = 1;
-    if (dx === 0) {
-        if (from.x < rect.left || from.x > rect.right) return Infinity;
-    } else {
-        const a = (rect.left - from.x) / dx, b = (rect.right - from.x) / dx;
-        start = Math.max(start, Math.min(a, b));
-        end = Math.min(end, Math.max(a, b));
-    }
-    if (dy === 0) {
-        if (from.y < rect.top || from.y > rect.bottom) return Infinity;
-    } else {
-        const a = (rect.top - from.y) / dy, b = (rect.bottom - from.y) / dy;
-        start = Math.max(start, Math.min(a, b));
-        end = Math.min(end, Math.max(a, b));
-    }
-    return start <= end ? start : Infinity;
-}
+import { entry } from "./ProjectileCollision.js";
 
 export function firstHit(from, to, obstacles, enemies) {
     const dx = to.x - from.x, dy = to.y - from.y;
@@ -53,7 +34,7 @@ export default class BradleyRound {
         const stats = scene.m_player.m_stats;
         this.m_isExplosive = true;
         this.m_dmg = Math.round(data.damage * stats.damage);
-        this.m_splashDmg = Math.round(data.splash * stats.damage);
+        this.m_splashDmg = scene.m_player.skills.splashDamage(data.splash);
         this.m_splashRadius = data.radius * stats.splashRadius;
         this.m_blastScale = this.m_splashRadius / 80;
         this.speed = data.speed * stats.bulletSpeed;
@@ -79,7 +60,8 @@ export default class BradleyRound {
     }
 
     trace(from, to) {
-        return firstHit(from, to, this.scene.village.routes.footprints, this.scene.m_enemies.getChildren());
+        const { village, m_enemies } = this.scene;
+        return firstHit(from, to, village.routes.candidates(from, to), m_enemies.getChildren());
     }
 
     update(delta, cursor) {

@@ -14,17 +14,17 @@ test("신규 적은 예정된 웨이브부터 등장한다", () => {
     }
 });
 
-function dimensions(key) {
-    const png = readFileSync(new URL(`../public/assets/village/${key}.png`, import.meta.url));
+function dimensions(key, folder = "village") {
+    const png = readFileSync(new URL(`../public/assets/${folder}/${key}.png`, import.meta.url));
     return [png.readUInt32BE(16), png.readUInt32BE(20)];
 }
 
 test("각 적의 이동, 특수 동작, 사망 시트와 파편 6장의 크기가 맞는다", () => {
-    for (const { texture, frameWidth, frameHeight } of Object.values(ENEMY_DATA)) {
+    for (const { texture, frameWidth, frameHeight, folder } of Object.values(ENEMY_DATA)) {
         const original = texture === "zombie";
         const size = original ? 24 : 48;
-        assert.deepEqual(dimensions(texture), [frameWidth * (original ? 2 : 8), frameHeight], texture);
-        assert.deepEqual(dimensions(`${texture}-parts`), [size * 6, size], texture);
+        assert.deepEqual(dimensions(texture, folder), [frameWidth * (original ? 2 : 8), frameHeight], texture);
+        assert.deepEqual(dimensions(`${texture}-parts`, folder), [size * 6, size], texture);
     }
     assert.deepEqual(dimensions("zombie-fall"), [64 * 4, 44]);
 });

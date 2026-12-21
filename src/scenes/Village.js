@@ -1,6 +1,6 @@
 import VillageRoutes from "../utils/VillageRoutes";
 import { createAtmosphere } from "../environment/VillageAtmosphere";
-import ObstacleHighlight from "../effects/ObstacleHighlight";
+import { createObstacleLayer } from "../environment/ObstacleLayer";
 
 export function worldDepth(footY) {
     return 10 + footY / 1024;
@@ -44,8 +44,9 @@ export function surfaceSlide(x, y) {
 
 // Bake gravel, worn road markings and yards once, at two world pixels per texel.
 function drawGround(scene, width, height) {
-    if (!scene.textures.exists("village-ground")) {
-        const texture = scene.textures.createCanvas("village-ground", width / 2, height / 2);
+    const key = `village-ground-${width}x${height}`;
+    if (!scene.textures.exists(key)) {
+        const texture = scene.textures.createCanvas(key, width / 2, height / 2);
         const ctx = texture.getContext();
         const rng = new Phaser.Math.RandomDataGenerator(["autumn"]);
         ctx.scale(0.5, 0.5);
@@ -122,15 +123,13 @@ function drawGround(scene, width, height) {
         }
         texture.refresh();
     }
-    scene.add.image(0, 0, "village-ground").setOrigin(0).setScale(2).setDepth(-2);
+    scene.add.image(0, 0, key).setOrigin(0).setScale(2).setDepth(-2);
 }
 
 export function createVillage(scene, width, height) {
     drawGround(scene, width, height);
-    const obstacles = scene.physics.add.staticGroup();
-    const footprints = [];
+    const layer = createObstacleLayer(scene);
     const scenery = [];
-    const highlights = [];
     const lamps = [];
     function place(key, x, y) {
         // 기둥은 연석 중앙 10×6px만 막는다. 물리 충돌과 경로, 강조선이 같은 경계를 쓴다.
@@ -139,19 +138,13 @@ export function createVillage(scene, width, height) {
         const h = pole ? 6 : 78;
         const image = scene.add.image(x, y, key).setOrigin(0.5, 1).setDepth(worldDepth(y));
         scenery.push(image);
-        const zone = scene.add.zone(x, y - h / 2, w, h);
-        zone.isPost = pole;
-        obstacles.add(zone);
-        const rect = new Phaser.Geom.Rectangle(x - w / 2, y - h, w, h);
-        footprints.push(rect);
         if (key === "pole") image.setDisplaySize(48, 178);
         if (key === "streetlamp") {
             // The foot is nine pixels from the left edge of the sprite.
             image.setOrigin(9 / image.width, 1);
             lamps.push({ x: x + 37, y: y - 12, bulbY: y - 143 });
         }
-        zone.highlight = new ObstacleHighlight(scene, image, rect, pole);
-        highlights.push(zone.highlight);
+        layer.add(image, w, h, { pole });
         scene.add.ellipse(x, y - (pole ? 2 : 28),
             pole ? 20 : w + 28, pole ? 8 : h - 8, 0x111a32, 0.36).setDepth(1);
     }
@@ -187,11 +180,8 @@ export function createVillage(scene, width, height) {
         }
     }
     createAtmosphere(scene, scenery, width, height, onRoad);
-    const updateObstacles = (time, delta) => {
-        if (scene.m_isPaused || scene.m_isGameOver) return;
-        for (const highlight of highlights) highlight.update(scene, delta);
+    return {
+        obstacles: layer.obstacles, lamps, roads, onRoad, isPaved: onRoad, surfaceSlide,
+        routes: new VillageRoutes(width, height, layer.footprints)
     };
-    scene.events.on("postupdate", updateObstacles);
-    scene.events.once("shutdown", () => scene.events.off("postupdate", updateObstacles));
-    return { obstacles, lamps, roads, routes: new VillageRoutes(width, height, footprints) };
 }

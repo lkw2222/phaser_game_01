@@ -46,7 +46,7 @@ function drawFooting(ctx, x, y, width, pole) {
 }
 
 // 한 종류당 세 장만 만든 뒤 모든 배치와 재시작에서 공유한다. Canvas와 WebGL에 같은 색을 쓴다.
-function bake(scene, image, rect, pole, keys) {
+function bake(scene, image, rect, pole, keys, baseOnly) {
     if (scene.textures.exists(keys.base)) return;
     const mask = silhouette(image);
     const x = PAD + image.displayOriginX * image.scaleX;
@@ -75,6 +75,16 @@ function bake(scene, image, rect, pole, keys) {
         ctx.fillStyle = edge;
         ctx.fillRect(0, 0, texture.width, texture.height);
         ctx.globalCompositeOperation = "source-over";
+        // 나무와 철탑은 밑동과 기초 주변만 강조한다.
+        if (baseOnly) {
+            const fade = ctx.createLinearGradient(0, y - rect.height - 54, 0, y - rect.height - 14);
+            fade.addColorStop(0, "#0000");
+            fade.addColorStop(1, "#000");
+            ctx.globalCompositeOperation = "destination-in";
+            ctx.fillStyle = fade;
+            ctx.fillRect(0, 0, texture.width, texture.height);
+            ctx.globalCompositeOperation = "source-over";
+        }
         if (mode === "base") {
             drawFooting(ctx, x, y, rect.width, pole);
         } else {
@@ -98,15 +108,16 @@ function bake(scene, image, rect, pole, keys) {
 }
 
 export default class ObstacleHighlight {
-    constructor(scene, image, rect, pole) {
+    constructor(scene, image, rect, pole, baseOnly = false) {
         this.image = image;
+        this.baseOnly = baseOnly;
         this.rect = rect;
         this.nearest = { x: 0, y: 0 };
         this.flashMs = 0;
         this.touching = false;
         const key = "edge-" + image.texture.key;
         this.keys = { base: key, near: key + "-near", hit: key + "-hit" };
-        bake(scene, image, rect, pole, this.keys);
+        bake(scene, image, rect, pole, this.keys, baseOnly);
         const left = image.x - image.displayOriginX * image.scaleX - PAD;
         const top = image.y - image.displayHeight - PAD;
         const layer = name => scene.add.image(left, top, name).setOrigin(0).setDepth(image.depth - 0.00001);
@@ -140,7 +151,8 @@ export default class ObstacleHighlight {
 
         const behind = player.x > this.base.x + PAD - 34 && player.x < this.base.x + PAD + image.displayWidth + 34
             && player.y < image.y && player.y > image.y - image.displayHeight - 28;
-        image.setAlpha(behind ? 0.4 : 1);
+        // 나무와 철탑은 숲에서 전차와 적을 함께 고려해 투명도를 보간한다.
+        if (!this.baseOnly) image.setAlpha(behind ? 0.4 : 1);
         nearest.x = Math.max(rect.x, Math.min(rect.right, player.x));
         nearest.y = Math.max(rect.y, Math.min(rect.bottom, player.y));
         const visibility = scene.nightLighting.visibilityAt(nearest);

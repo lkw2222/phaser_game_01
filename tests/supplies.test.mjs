@@ -89,6 +89,20 @@ test("만료 직전까지 획득할 수 있고 만료된 드롭은 슬롯에 들
     assert.equal(messages.length, 1);
 });
 
+test("공중에서 떨어진 아이템은 장애물 밑동을 벗어나 전차로 회수할 수 있다", () => {
+    const { drops, slots } = groundDrops();
+    const rect = { left: 60, right: 140, top: 60, bottom: 100 };
+    const routes = drops.scene.village.routes;
+    routes.candidates = () => [rect];
+    routes.clear = p => p.y < rect.top || p.y > rect.bottom || p.x < rect.left || p.x > rect.right;
+    drops.drop(100, 96, 0.045);
+    const [item] = drops.items;
+    assert.deepEqual([item.x, item.y], [100, 115]);
+    Object.assign(drops.scene.m_player, { x: 100, y: 126 });
+    drops.update(16);
+    assert.equal(slots.items[0].key, "gunship");
+});
+
 test("빈칸이 없거나 벽에 가려진 아이템은 바닥에 남고 자리가 생기면 한 번만 획득한다", () => {
     const { drops, slots, messages } = groundDrops();
     slots.items.fill(SHOP_DATA[0]);

@@ -11,14 +11,16 @@ export function pickEnemy(weights, roll = Math.random()) {
 }
 
 export default class WaveManager {
-    constructor() {
+    constructor({ waves = WAVES, bosses = BOSSES } = {}) {
+        this.schedule = waves;
+        this.bosses = bosses;
         this.speed = 1;
         this.nextBoss = 0;
         this.seek(0);
     }
 
     get current() {
-        return WAVES[this.index];
+        return this.schedule[this.index];
     }
 
     // 개발용 시간 이동은 이미 지나간 생성 횟수를 소급하지 않는다.
@@ -27,12 +29,12 @@ export default class WaveManager {
         this.index = 0;
         while (this.current && this.elapsedMs >= this.waveEndMs) this.index++;
         // 여러 구간을 건너뛰면 도착한 구간의 보스만 등장한다. 되감기로 중복 생성하지 않는다.
-        while (BOSSES[this.nextBoss + 1]?.atMs <= this.elapsedMs) this.nextBoss++;
+        while (this.bosses[this.nextBoss + 1]?.atMs <= this.elapsedMs) this.nextBoss++;
         this.pendingMs = 0;
     }
 
     get waveEndMs() {
-        return WAVES[this.index + 1]?.startMs ?? DURATION_MS;
+        return this.schedule[this.index + 1]?.startMs ?? DURATION_MS;
     }
 
     advance(deltaMs, activeCount, spawn, spawnBoss) {
@@ -60,8 +62,8 @@ export default class WaveManager {
         // 일반 웨이브가 끝나도 생존 시간은 계속 기록한다.
         this.elapsedMs = target;
         // 마지막 웨이브 종료 후에도 확인한다. 자리를 찾지 못하면 다음 프레임에 재시도한다.
-        while (spawnBoss && BOSSES[this.nextBoss]?.atMs <= target) {
-            if (!spawnBoss(BOSSES[this.nextBoss])) break;
+        while (spawnBoss && this.bosses[this.nextBoss]?.atMs <= target) {
+            if (!spawnBoss(this.bosses[this.nextBoss])) break;
             this.nextBoss++;
         }
     }

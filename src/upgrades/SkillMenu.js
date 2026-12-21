@@ -168,7 +168,7 @@ export function showSkillSummary(scene) {
         g.fillStyle(0x152936).fillRect(left, y - 17, 382, 34);
         label(left + 12, y, up.name, 16, color, 0);
         label(left + 160, y, `Lv.${n} / ${maxLevel(up)}`, 15, color, 0);
-        label(left + 366, y, n ? effect : "—", 15, color, 1);
+        label(left + 366, y, n ? effect : "—", up.key === "splashRadius" ? 13 : 15, color, 1);
     });
     for (let i = 0; i < BRANCH_LIMIT; i++) {
         const up = owned[i], y = 235 + i * 84;

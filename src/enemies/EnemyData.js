@@ -20,6 +20,39 @@ export const ENEMY_DATA = {
         exp: 2,
         reward: [2, 4]
     },
+    maggot: {
+        texture: "maggot", folder: "forest", walkAnimation: "maggot_crawl",
+        frameWidth: 60, frameHeight: 40, walkRate: 6,
+        bodyWidth: 34, bodyHeight: 22, footOffset: 16,
+        shadowWidth: 42, shadowHeight: 9, hpBarWidth: 34,
+        hp: 90, speed: 22, damage: [4, 6], range: 52,
+        attackIntervalMs: 1250, stunMs: 120, exp: 2, reward: [2, 3]
+    },
+    larva: {
+        texture: "larva", folder: "forest", walkAnimation: "larva_crawl",
+        frameWidth: 32, frameHeight: 24, walkRate: 10,
+        bodyWidth: 18, bodyHeight: 12, footOffset: 10,
+        shadowWidth: 22, shadowHeight: 6, hpBarWidth: 17,
+        hp: 22, speed: 52, damage: [1, 2], range: 41,
+        attackIntervalMs: 950, stunMs: 100, exp: 1, reward: [1, 1]
+    },
+    bird: {
+        texture: "bird", folder: "forest", walkAnimation: "bird_fly", flying: true,
+        frameWidth: 76, frameHeight: 64, walkRate: 9,
+        bodyWidth: 24, bodyHeight: 18, footOffset: 28,
+        shadowWidth: 25, shadowHeight: 8, hpBarWidth: 24,
+        hp: 46, speed: 60, damage: [3, 5], range: 44,
+        attackIntervalMs: 1200, stunMs: 150, exp: 3, reward: [3, 4]
+    },
+    soldier: {
+        texture: "soldier", folder: "forest", walkAnimation: "soldier_walk",
+        frameWidth: 64, frameHeight: 52, walkRate: 4,
+        bodyWidth: 22, bodyHeight: 28, footOffset: 23,
+        shadowWidth: 26, shadowHeight: 8, hpBarWidth: 28,
+        hp: 110, speed: 22, range: 270, damage: [14, 18], aimMs: 1350,
+        rocketSpeed: 155, blastRadius: 46, attackIntervalMs: 5400,
+        stunMs: 140, exp: 6, reward: [6, 9]
+    },
     dog: {
         texture: "dog", walkAnimation: "dog_run",
         frameWidth: 52, frameHeight: 32, walkRate: 11,

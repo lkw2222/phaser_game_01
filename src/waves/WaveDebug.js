@@ -1,5 +1,3 @@
-import { WAVES, DURATION_MS } from "./WaveData.js";
-
 // 개발 서버에서 ?waves로 실행할 때만 사용한다. 물리, 공격, 애니메이션은 원래 속도를 유지한다.
 export function enableWaveDebug(scene) {
     const { waves } = scene;
@@ -21,8 +19,8 @@ export function enableWaveDebug(scene) {
             case "KeyT": waves.speed = waves.speed === 8 ? 1 : waves.speed * 2; break;
             case "ArrowLeft": waves.seek(waves.elapsedMs - step); break;
             case "ArrowRight": waves.seek(waves.elapsedMs + step); break;
-            case "ArrowUp": waves.seek(WAVES[waves.index + 1]?.startMs ?? DURATION_MS); break;
-            case "ArrowDown": waves.seek(WAVES[Math.max(0, waves.index - 1)].startMs); break;
+            case "ArrowUp": waves.seek(waves.waveEndMs); break;
+            case "ArrowDown": waves.seek(waves.schedule[Math.max(0, waves.index - 1)].startMs); break;
             default: return;
         }
         event.preventDefault();

@@ -20,7 +20,7 @@ export default class Bullet extends Phaser.Physics.Arcade.Sprite {
         this.m_isExplosive = true;
         this.m_blastScale = stats.splashRadius;
         this.m_splashRadius = 80 * this.m_blastScale;
-        this.m_splashDmg = Math.round(15 * stats.damage);
+        this.m_splashDmg = scene.m_player.skills.splashDamage(15);
         this.m_speed = 300 * stats.bulletSpeed;
         this.m_type = "bullet";
 

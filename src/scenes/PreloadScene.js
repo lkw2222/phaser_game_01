@@ -1,10 +1,11 @@
 import { Scene } from 'phaser';
 import { ENEMY_DATA } from "../enemies/EnemyData";
-import { BOSSES } from "../enemies/BossData";
+import { STAGES } from "../stages/StageData";
+import { FOREST_PROPS } from "../stages/ForestObstacles";
 import { createHullFrames } from "../units/HullArt";
 import Soundtrack from "../audio/Soundtrack";
 
-const enemies = [...Object.values(ENEMY_DATA), ...BOSSES];
+const enemies = [...Object.values(ENEMY_DATA), ...new Set(STAGES.flatMap(stage => stage.bosses))];
 
 /**
  * 자원을 미리 불러오는 씬
@@ -27,7 +28,7 @@ export class PreloadScene extends Scene {
             bar.setAttribute("aria-valuenow", percent);
             value.textContent = percent + "%";
             if (this.readyFiles === 0) status.textContent = "게임 자원 불러오는 중";
-            if (this.readyFiles === total) status.textContent = "전차 선택 화면 준비 중";
+            if (this.readyFiles === total) status.textContent = "스테이지 선택 화면 준비 중";
         };
         this.load.once("start", update);
         this.load.on("filecomplete", () => {
@@ -35,19 +36,22 @@ export class PreloadScene extends Scene {
             update();
         });
         this.load.setPath('assets');
+        this.load.image("stage-sky", "stages/stage-sky.png");
+        for (const { preview } of STAGES) this.load.image(preview, `stages/${preview}.png`);
         this.load.image("patton-deploy", "village/patton-deploy.png");
         this.load.spritesheet("bradley-hull", "village/bradley-hull.png", { frameWidth: 40, frameHeight: 54 });
         for (const key of ["bradley-deploy", "bradley-turret", "bradley-launcher", "m242-round", "tow-missile"]) {
             this.load.image(key, `village/${key}.png`);
         }
 
-        for (const { texture, frameWidth, frameHeight, partsSize } of enemies) {
-            this.load.spritesheet(texture, `village/${texture}.png`, { frameWidth, frameHeight });
+        for (const { texture, frameWidth, frameHeight, partsSize, folder = "village" } of enemies) {
+            this.load.spritesheet(texture, `${folder}/${texture}.png`, { frameWidth, frameHeight });
             const size = partsSize ?? (texture === "zombie" ? 24 : 48);
-            this.load.spritesheet(`${texture}-parts`, `village/${texture}-parts.png`, {
+            this.load.spritesheet(`${texture}-parts`, `${folder}/${texture}-parts.png`, {
                 frameWidth: size, frameHeight: size
             });
         }
+        this.load.spritesheet("corpse-saw", "forest/corpse-saw.png", { frameWidth: 184, frameHeight: 64 });
         this.load.spritesheet("zombie-fall", "village/zombie-fall.png", {
             frameWidth: 64,
             frameHeight: 44,
@@ -75,6 +79,10 @@ export class PreloadScene extends Scene {
         });
 
         this.load.image("paddies", "village/paddies.jpg");
+        const forest = ["floor", "clearing", "dirt", "undergrowth", "fir", "cedar", "pine", "oak", "elm", "maple"];
+        for (const name of [...forest, ...FOREST_PROPS.map(prop => prop.name)]) {
+            this.load.image("forest-" + name, `forest/${name}.png`);
+        }
         for (const key of ["blue-house", "red-house", "market", "pole", "streetlamp"]) {
             this.load.image(key, `village/${key}.png`);
         }
@@ -89,6 +97,15 @@ export class PreloadScene extends Scene {
          */
         this.load.audio("meat_hit", "sounds/effect/meat_hit.mp3");
         this.load.audio("banshee", "sounds/effect/banshee.wav");
+        this.load.audio("daughter-gaze", "sounds/effect/daughter-gaze.wav");
+        this.load.audio("daughter-rush", "sounds/effect/daughter-rush.wav");
+        this.load.audio("leech-dig", "sounds/effect/leech-dig.wav");
+        this.load.audio("leech-bite", "sounds/effect/leech-bite.wav");
+        this.load.audio("saw-rev", "sounds/effect/saw-rev.wav");
+        this.load.audio("saw-cut", "sounds/effect/saw-cut.wav");
+        for (const name of ["wind", "crickets", "birds", "hum", "alert"]) {
+            this.load.audio("forest-" + name, `sounds/effect/forest-${name}.wav`);
+        }
         this.load.audio("rupture", "sounds/effect/rupture.wav");
         this.load.audio("hit", "sounds/effect/hit.mp3");
         this.load.audio("tank_idle", "sounds/effect/tank_idle.mp3");
@@ -115,7 +132,7 @@ export class PreloadScene extends Scene {
         /**
          * 애니메이션
          */
-        // 신규 시트는 이동 4장, 특수 동작 1장, 쓰러지는 동작 3장 순서다.
+        // 이동 4장, 특수 동작 1장, 쓰러지는 동작 3장 뒤에 보스 전용 동작이 이어진다.
         for (const stats of enemies) {
             this.anims.create({
                 key: stats.walkAnimation,
@@ -162,7 +179,7 @@ export class PreloadScene extends Scene {
         });
 
         this.registry.set("soundtrack", new Soundtrack(this.sound, this.game.events));
-        this.scene.get("VehicleSelectScene").events.once("render", () => screen.remove());
-        this.scene.start("VehicleSelectScene");
+        this.scene.get("StageSelectScene").events.once("render", () => screen.remove());
+        this.scene.start("StageSelectScene");
     }
 }

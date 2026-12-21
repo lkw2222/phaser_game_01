@@ -1,11 +1,29 @@
 import { impactFlash } from "./CombatEffects";
 
+// 상점과 스킬 선택 중에는 씬이 계속 실행되므로 공격 예고음도 전투 시계에 맞춘다.
+export function syncBossSounds(boss, ...sounds) {
+    const { scene } = boss;
+    const sync = () => {
+        for (const sound of sounds) {
+            if (scene.m_isGameOver) sound.stop();
+            else if (scene.m_isPaused && sound.isPlaying) sound.pause();
+            else if (!scene.m_isPaused && sound.isPaused) sound.resume();
+        }
+    };
+    scene.events.on("postupdate", sync);
+    boss.once("destroy", () => {
+        scene.events.off("postupdate", sync);
+        for (const sound of sounds) sound.destroy();
+    });
+}
+
 // 경고와 실제 판정은 같은 고정 좌표와 폭을 쓴다.
 export function drawBossAttack(g, cast, progress) {
     const { type, origin, targets, radius } = cast;
     const ready = Math.min(1, cast.elapsed / cast.warning);
     const active = ready === 1;
-    const color = type === "web" ? 0xff547a : type === "burst" ? 0xff593f : 0xff932e;
+    const charge = type === "gaze" || type === "charge";
+    const color = type === "gaze" ? 0xff294b : type === "web" ? 0xff547a : type === "burst" ? 0xff593f : 0xff932e;
     const shine = active ? 0xfff8d5 : 0xffd18c;
     g.clear().setAlpha(active ? 1 - progress : 1);
     if (type === "web") {
@@ -39,14 +57,19 @@ export function drawBossAttack(g, cast, progress) {
         const dx = p.x - origin.x;
         const dy = p.y - origin.y;
         const length = Math.hypot(dx, dy);
-        if (!length) continue;
+        if (!length && !charge) continue;
         g.save().translateCanvas(origin.x, origin.y).rotateCanvas(Math.atan2(dy, dx));
         g.fillStyle(color, active ? 0.42 : 0.12 + 0.12 * ready);
         g.fillRect(0, -radius, length, 2 * radius);
         g.beginPath().arc(length, 0, radius, -Math.PI / 2, Math.PI / 2).fillPath();
+        if (charge) {
+            // 출발점 뒤로 바짝 붙어도 돌진의 첫 판정에 닿을 수 있다.
+            g.beginPath().arc(0, 0, radius, Math.PI / 2, Math.PI * 1.5).fillPath();
+            g.lineStyle(2, color, 0.9).beginPath().arc(0, 0, radius, Math.PI / 2, Math.PI * 1.5).strokePath();
+        }
         g.lineStyle(2, color, 0.9).beginPath().moveTo(0, -radius).lineTo(length, -radius)
             .arc(length, 0, radius, -Math.PI / 2, Math.PI / 2).lineTo(0, radius).strokePath();
-        if (type === "rush") {
+        if (type === "rush" || charge) {
             for (let x = 26; x < length; x += 35) {
                 g.lineStyle(4, x < length * ready ? shine : color, 0.9)
                     .beginPath().moveTo(x - 10, -12).lineTo(x, 0).lineTo(x - 10, 12).strokePath();

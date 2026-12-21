@@ -13,7 +13,7 @@ export function showRunResult(scene, escaped) {
     }).setOrigin(0.5).setScrollFactor(0).setDepth(201);
 
     text(0, -105, escaped ? "탈출 성공" : "GAME OVER", 40, ink);
-    text(0, -60, escaped ? "마을을 무사히 빠져나왔습니다" : "전차가 파괴되었습니다", 16, "#c5d3d6");
+    text(0, -60, `${scene.stage.name}  ·  ${escaped ? "무사히 탈출했습니다" : "전차가 파괴되었습니다"}`, 16, "#c5d3d6");
     panel.lineStyle(1, 0x3a4b53).lineBetween(cx - 200, cy - 32, cx + 200, cy - 32);
     const stats = [
         ["생존 시간", scene.m_timeText.text],
@@ -27,8 +27,8 @@ export function showRunResult(scene, escaped) {
     });
 
     const button = (x, label, bg, action) => {
-        const item = text(x, 99, label, 19, "#0c1a23").setAlign("center")
-            .setFixedSize(188, 48).setPadding(0, 12, 0, 0)
+        const item = text(x, 99, label, 17, "#0c1a23").setAlign("center")
+            .setFixedSize(132, 48).setPadding(0, 14, 0, 0)
             .setBackgroundColor(bg).setInteractive({ useHandCursor: true });
         item.on("pointerover", () => item.setBackgroundColor("#fff2d8"));
         item.on("pointerout", () => item.setBackgroundColor(bg));
@@ -37,6 +37,8 @@ export function showRunResult(scene, escaped) {
             if (pointer.button === 0) action();
         });
     };
-    button(-104, "전차 선택", "#abc1c5", () => scene.scene.start("VehicleSelectScene"));
-    button(104, "재시작", ink, () => scene.scene.restart({ vehicle: scene.m_player.vehicle }));
+    const stageId = scene.stage.id;
+    button(-144, "스테이지 선택", "#abc1c5", () => scene.scene.start("StageSelectScene", { stageId }));
+    button(0, "전차 선택", "#abc1c5", () => scene.scene.start("VehicleSelectScene", { stageId }));
+    button(144, "재시작", ink, () => scene.scene.restart({ stageId, vehicle: scene.m_player.vehicle }));
 }

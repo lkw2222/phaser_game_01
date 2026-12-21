@@ -115,7 +115,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         if (!moveDue && this.attackCooldownMs > 0) return;
 
         const inReach = Phaser.Math.Distance.BetweenPoints(this, player) <= this.stats.range
-            && this.routes.clear(this, player);
+            && this.canAttack(player);
         if (moveDue && !this.stunRemainingMs) {
             if (inReach) this.body.setVelocity(0, 0);
             else this.moveTowards(player);
@@ -130,9 +130,18 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         return this.stats.speed * (this.smoke.slowed ? 0.4 : 1);
     }
 
+    canAttack(player) {
+        // 비행형도 벽 위에서 공격을 멈춰 서지 않고 전차가 반격할 수 있는 곳까지 나온다.
+        return this.routes.clear(this, player);
+    }
+
     moveTowards(goal) {
-        const target = this.routes.waypoint(this, goal);
-        this.scene.physics.moveToObject(this, target, this.moveSpeed);
+        const target = this.stats.flying ? goal : this.routes.waypoint(this, goal);
+        // 다음 경로 갱신 전에 가까운 모서리를 지나쳤다가 반대로 움직이지 않게 한다.
+        const distance = Phaser.Math.Distance.BetweenPoints(this, target);
+        if (distance < 0.01) return this.body.stop();
+        const speed = Math.min(this.moveSpeed, distance * 1000 / MOVE_INTERVAL_MS);
+        this.scene.physics.moveToObject(this, target, speed);
     }
 
     showAction(durationMs) {
@@ -148,22 +157,29 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
     }
 
     _syncVisuals() {
+        if (!this.poseRemainingMs && this.body.velocity.x !== 0) this.setFlipX(this.body.velocity.x < 0);
+        const visibility = this.scene.nightLighting.visibilityAt(this);
+        // 어둠 속에서도 추적과 충돌은 유지하고, 보이지 않는 그림자와 체력바 갱신만 건너뛴다.
+        if (visibility <= 0.05) {
+            this.setVisible(false).setAlpha(0);
+            this.m_shadow.setVisible(false);
+            this.m_hpBar.setVisible(false);
+            return;
+        }
         const footY = this.y + this.stats.footOffset;
-        this.setDepth(worldDepth(footY));
+        const depth = this.stats.flying ? 18 : worldDepth(footY);
+        if (this.depth !== depth) this.setDepth(depth);
         const sun = this.scene.dayNight.sun;
         const length = this.stats.footOffset * sun;
         this.m_shadow.setPosition(this.x + 2 - length, footY + length * 0.55)
             .setRotation(-0.54 * sun).setScale(1 + 1.15 * sun, 1 + 0.34 * sun);
-        if (!this.poseRemainingMs && this.body.velocity.x !== 0) this.setFlipX(this.body.velocity.x < 0);
-
-        const visibility = this.scene.nightLighting.visibilityAt(this);
-        this.setVisible(visibility > 0.05);
+        this.setVisible(true);
         const fade = Math.min(1, visibility * 3);
         this.setAlpha(fade * (this.flashRemainingMs > 0 ? 0.82 : 1));
-        this.m_shadow.setVisible(this.visible).setAlpha((0.65 - 0.26 * sun) * fade);
+        this.m_shadow.setVisible(true).setAlpha((0.65 - 0.26 * sun) * fade);
         const width = this.stats.hpBarWidth;
         const bar = this.m_hpBar;
-        bar.setAlpha(visibility).setVisible(width > 0 && visibility > 0);
+        bar.setAlpha(visibility).setVisible(width > 0);
         if (!bar.visible) return;
         bar.setPosition(this.x - width / 2, footY + 5);
         if (this.barHp === this.m_hp) return;

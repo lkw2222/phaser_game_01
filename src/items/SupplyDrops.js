@@ -26,6 +26,17 @@ export default class SupplyDrops {
         const type = pickSupply(roll);
         if (!type) return;
         const scene = this.scene;
+        // 비행 중 죽은 적의 보급품은 장애물 안에 남지 않게 가장 가까운 바깥쪽에 둔다.
+        const routes = scene.village.routes;
+        const point = { x, y };
+        if (!routes.clear(point, point)) {
+            const rect = routes.candidates(point, point)[0];
+            const edges = [{ x: rect.left - 15, y }, { x: rect.right + 15, y },
+                { x, y: rect.top - 15 }, { x, y: rect.bottom + 15 }];
+            const distance = p => Math.abs(p.x - x) + Math.abs(p.y - y);
+            const nearest = edges.sort((a, b) => distance(a) - distance(b)).find(p => routes.clear(p, p));
+            if (nearest) ({ x, y } = nearest);
+        }
         const icon = scene.add.image(x, y, itemIcon(scene, supplies.get(type).item)).setDepth(19);
         const shadow = scene.add.ellipse(x, y, 30, 9, 0x101923, 0.55).setDepth(3);
         this.items.add({ x, y, type, icon, shadow, expiresAt: this.elapsed + LIFETIME_MS });

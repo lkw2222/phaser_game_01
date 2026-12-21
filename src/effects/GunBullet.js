@@ -13,6 +13,8 @@ export default class GunBullet extends Phaser.Physics.Arcade.Sprite {
         this.play("gun_bullet_anim");
         this.setDepth(31);
         this.scale = 1;
+        // 40px 길이의 예광 궤적은 빼고 탄두만 충돌시킨다.
+        this.body.setSize(2, 2);
         this.rotation = bearing + Math.PI / 2;
 
         const stats = scene.m_player.m_stats;

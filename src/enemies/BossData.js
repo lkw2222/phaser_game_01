@@ -27,3 +27,28 @@ export const BOSSES = [
         enrageAt: 0.5
     }
 ];
+
+export const FOREST_BOSSES = [
+    {
+        ...common, atMs: 5 * 60_000, name: "언덕의 딸", color: 0xff6377,
+        texture: "hill-daughter", folder: "forest", walkAnimation: "daughter_crawl",
+        frameWidth: 224, frameHeight: 160, walkRate: 9, footOffset: 51, shadowWidth: 132,
+        hp: 3000, speed: 29, exp: 50, reward: [100, 100],
+        patterns: ["gaze"], attackIntervalMs: 3400
+    },
+    {
+        ...common, atMs: 10 * 60_000, name: "철을 먹는 자", color: 0xffab5e,
+        texture: "iron-leech", folder: "forest", walkAnimation: "leech_crawl",
+        frameWidth: 240, frameHeight: 176, walkRate: 7, footOffset: 52, shadowWidth: 146,
+        hp: 6000, speed: 33, exp: 100, reward: [200, 200],
+        patterns: ["bite"], attackIntervalMs: 2300,
+        burrowDamage: 600, surfaceMs: 4000, drainMultiplier: 6
+    },
+    {
+        ...common, atMs: 15 * 60_000, name: "성난 임금체불 노동자", color: 0xff8054,
+        texture: "saw-worker", folder: "forest", walkAnimation: "worker_walk",
+        frameWidth: 208, frameHeight: 224, footOffset: 78, shadowWidth: 115,
+        hp: 12000, speed: 39, exp: 200, reward: [500, 500], isFinal: true,
+        patterns: ["sweep", "charge"], attackIntervalMs: 2100, enrageAt: 0.5
+    }
+];

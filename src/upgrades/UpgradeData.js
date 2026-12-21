@@ -1,4 +1,5 @@
 const SPLASH_RADIUS_BONUS = 0.05;
+export const SPLASH_DAMAGE_BONUS = 0.15;
 const MOVE_SPEED_BONUS = 0.10;
 const SUB_PIERCE_CHANCE = 0.10;
 const pierceChanceText = `${Math.round(SUB_PIERCE_CHANCE * 100)}%`;
@@ -26,7 +27,13 @@ export const UPGRADE_DATA = [
     { key: "maxHp",       name: "최대 체력",   pct: 0.20, apply: (p) => p.upgradeMaxHp(0.20) },
     { key: "maxAmmo",     name: "최대 탄약",   pct: 0.20, apply: (p) => p.upgradeMaxAmmo(0.20) },
     { key: "bulletSpeed", name: "탄속",       pct: 0.15, apply: (p) => p.upgradeBulletSpeed(0.15) },
-    { key: "splashRadius", name: "폭발 범위",  pct: SPLASH_RADIUS_BONUS, apply: (p) => p.upgradeSplashRadius(SPLASH_RADIUS_BONUS) },
+    {
+        key: "splashRadius", name: "폭발 범위", pct: SPLASH_RADIUS_BONUS,
+        apply: p => p.upgradeSplashRadius(SPLASH_RADIUS_BONUS),
+        cardText: n => `폭발 반경 +${SPLASH_RADIUS_BONUS * 100}%  ·  누적 +${cumulativePercent(SPLASH_RADIUS_BONUS, n + 1)}%\n` +
+            `범위 피해 +${SPLASH_DAMAGE_BONUS * 100}%  ·  누적 +${cumulativePercent(SPLASH_DAMAGE_BONUS, n + 1)}%`,
+        summary: n => `반경 +${cumulativePercent(SPLASH_RADIUS_BONUS, n)}% · 피해 +${cumulativePercent(SPLASH_DAMAGE_BONUS, n)}%`
+    },
     {
         key: "subPierce", name: "보조무기 관통",
         apply: (p) => p.upgradeSubPierce(),

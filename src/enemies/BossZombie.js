@@ -1,7 +1,10 @@
 import Zombie from "./Zombie";
 import { drawBossAttack, bossImpact } from "../effects/BossEffects";
+import { GAZE, gazeTarget, touchesLine } from "./GazeRush";
+import DaughterEffects from "../effects/DaughterEffects";
 
 const ATTACKS = {
+    gaze: GAZE,
     rush:  { name: "돌진", range: 218, warning: 1100, duration: 560, radius: 43 },
     burst: { name: "연쇄 파열", range: 285, warning: 1450, duration: 320, radius: 49 },
     web:   { name: "거미줄", range: 254, warning: 1350, duration: 400, radius: 18 }
@@ -38,6 +41,7 @@ export default class BossZombie extends Zombie {
         this.attackCooldownMs = 1200;
         this.cast = null;
         this.warning = scene.add.graphics().setDepth(5);
+        if (stats.patterns.includes("gaze")) this.daughter = new DaughterEffects(this);
         this.once("destroy", () => this.warning.destroy());
         this.setFlipX(scene.m_player.x < this.x);
     }
@@ -52,17 +56,29 @@ export default class BossZombie extends Zombie {
             return;
         }
         if (this.smoke.control) return super.updateBehavior(player, delta);
+        // 재사용 대기 중에는 이동을 갱신할 때만 장애물과 돌진 경로를 확인한다.
+        if (this.attackCooldownMs && this.moveElapsedMs + delta < 100) {
+            this.moveElapsedMs += delta;
+            return;
+        }
         const type = this.stats.patterns[this.patternIndex];
         const attack = ATTACKS[type];
         const distance = Phaser.Math.Distance.BetweenPoints(this, player);
-        const clear = distance <= attack.range && this.routes.clear(this, player);
+        const gaze = type === "gaze";
+        const target = gaze && gazeTarget(this, player, this.routes, this.scene.physics.world.bounds);
+        const clear = gaze ? target && this.scene.nightLighting.visibilityAt(this) > 0.25
+            : distance <= attack.range && this.routes.clear(this, player);
         if (clear && !this.attackCooldownMs && this.visible) {
             this.body.stop();
             this.cast = {
                 ...attack, type, elapsed: 0, hit: false,
-                origin: { x: this.x, y: this.y }, targets: lockTargets(this, player, type)
+                origin: { x: this.x, y: this.y }, targets: gaze ? [target] : lockTargets(this, player, type)
             };
             this.showAction(attack.warning + attack.duration);
+            if (gaze) {
+                this.daughter.begin();
+                return;
+            }
             this.scene.sound.play(type === "burst" ? "banshee" : "meat_hit", {
                 volume: 0.42, rate: 0.7
             });
@@ -81,10 +97,11 @@ export default class BossZombie extends Zombie {
         const { type, origin, targets, radius, warning, duration } = cast;
         const progress = Phaser.Math.Clamp((cast.elapsed - warning) / duration, 0, 1);
         drawBossAttack(this.warning, cast, progress);
+        if (type === "gaze") this.daughter.update(cast, progress);
         if (cast.elapsed < warning) return;
 
         // 돌진의 이동 경로는 충돌체 크기까지 고려해 미리 비워 둔 구간이다.
-        if (type === "rush") {
+        if (type === "rush" || type === "gaze") {
             const last = { x: this.x, y: this.y };
             this.body.reset(Phaser.Math.Linear(origin.x, targets[0].x, progress),
                 Phaser.Math.Linear(origin.y, targets[0].y, progress));
@@ -99,7 +116,7 @@ export default class BossZombie extends Zombie {
         }
         if (!cast.released) {
             cast.released = true;
-            bossImpact(this.scene, cast);
+            if (type !== "gaze") bossImpact(this.scene, cast);
         }
         if (progress === 1) {
             this.warning.clear();
@@ -119,12 +136,4 @@ export default class BossZombie extends Zombie {
         super.onDeath();
         this.scene.events.emit("boss-defeated", this.stats);
     }
-}
-
-function touchesLine(a, b, point, radius) {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const lengthSq = dx * dx + dy * dy;
-    const t = lengthSq ? Phaser.Math.Clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq, 0, 1) : 0;
-    return Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy) <= radius;
 }

@@ -1,4 +1,4 @@
-import { surfaceSlide, worldDepth } from "../scenes/Village";
+import { worldDepth } from "../scenes/Village";
 import { TankArmor, PITCH, deckHeight, modelHeading } from "./TankArmor";
 import { DriveLights } from "../effects/DriveLights";
 import {mouseLeftButtonClicked, mouseRightButtonClicked} from "../utils/mouseManager";
@@ -226,7 +226,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         const keys = scene.m_cursorKeys;
         const factor = this.skills.movement;
         const wasDrifting = this.drive.drifting;
-        const surface = surfaceSlide(this.x, this.y);
+        const surface = scene.village.surfaceSlide(this.x, this.y);
         const control = (1 + 0.05 * (this.m_upgradeCounts.moveSpeed || 0)) *
             (this.m_turnSpeed / BASE_TURN_RATE) * factor;
         this.drive.update(delta, {

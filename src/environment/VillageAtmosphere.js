@@ -94,10 +94,10 @@ function fieldMist(scene, width, height, onRoad) {
 
 export function createAtmosphere(scene, scenery, width, height, onRoad) {
     const shadows = castShadows(scene, scenery);
-    const fog = fieldMist(scene, width, height, onRoad);
+    const fog = onRoad && fieldMist(scene, width, height, onRoad);
     const update = () => {
         shadows(scene.dayNight.sun);
-        fog(scene.dayNight);
+        fog?.(scene.dayNight);
     };
     scene.events.on("postupdate", update);
     scene.events.once("shutdown", () => scene.events.off("postupdate", update));

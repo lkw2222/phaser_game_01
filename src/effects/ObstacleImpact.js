@@ -1,15 +1,5 @@
 import { impactFlash } from "./CombatEffects.js";
 
-// The physics body has already moved this frame. Pin the flash to the
-// obstacle's surface, including glancing hits where only the sprite edge overlaps.
-export function impactPoint(body, obstacle) {
-    const { left, right, top, bottom } = obstacle;
-    return {
-        x: Phaser.Math.Clamp(body.prev.x + body.halfWidth, left, right),
-        y: Phaser.Math.Clamp(body.prev.y + body.halfHeight, top, bottom)
-    };
-}
-
 export function playObstacleImpact(scene, point, heavy, scale = 1, origin) {
     const { x, y } = point;
     impactFlash(scene, point, heavy, scale);

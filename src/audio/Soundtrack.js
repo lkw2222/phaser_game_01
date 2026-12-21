@@ -7,9 +7,9 @@ const VOLUME = 0.32;
 const FADE_SECONDS = 3;
 const PREPARE_MS = 20_000;
 
-export function fieldTrack(elapsedMs) {
-    if (elapsedMs >= BOSSES[1].atMs) return "first-light";
-    if (elapsedMs >= BOSSES[0].atMs) return "pressure";
+export function fieldTrack(elapsedMs, bosses = BOSSES) {
+    if (elapsedMs >= bosses[1]?.atMs) return "first-light";
+    if (elapsedMs >= bosses[0]?.atMs) return "pressure";
     return "night";
 }
 
@@ -33,12 +33,13 @@ export default class Soundtrack {
     }
 
     battle(waves, bossCount, escaping) {
-        const field = fieldTrack(waves.elapsedMs);
+        const bosses = waves.bosses ?? BOSSES;
+        const field = fieldTrack(waves.elapsedMs, bosses);
         this.play(escaping ? "escape" : bossCount ? "faces" : field);
         if (escaping) return;
         if (bossCount) {
-            this.prepare(waves.elapsedMs >= BOSSES[2].atMs ? "escape" : field);
-        } else if (BOSSES[waves.nextBoss]?.atMs - waves.elapsedMs <= PREPARE_MS) {
+            this.prepare(waves.elapsedMs >= bosses[bosses.length - 1]?.atMs ? "escape" : field);
+        } else if (bosses[waves.nextBoss]?.atMs - waves.elapsedMs <= PREPARE_MS) {
             this.prepare("faces");
         }
     }

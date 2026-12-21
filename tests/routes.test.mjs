@@ -64,3 +64,41 @@ test("부분 탐색은 다음 적에게 이어지고 목표가 바뀌면 새 경
     assert.equal(routes.next[far], far);
     assert.equal(routes.head, 0);
 });
+
+test("보스가 벽이나 맵 끝에 붙은 전차를 추적할 때 막힌 칸을 열지 않고 우회 경로를 공유한다", () => {
+    const routes = new VillageRoutes(512, 384, obstacles, 32);
+    const enemy = { x: 360, y: 120 };
+    for (const player of [{ x: 93, y: 120 }, { x: 27, y: 24 }]) {
+        const requested = routes.index(player);
+        assert.equal(routes.blocked[requested], 1);
+        const target = routes.waypoint(enemy, player);
+        assert.notDeepEqual(target, enemy);
+        assert.ok(routes.clear(enemy, target, routes.padded));
+        assert.equal(routes.blocked[routes.goal], 0);
+        assert.ok(routes.clear(routes.center(routes.goal), player));
+        assert.equal(routes.next[requested], -1);
+        const processed = routes.head;
+        assert.deepEqual(routes.waypoint(enemy, player), target);
+        assert.equal(routes.head, processed);
+    }
+});
+
+test("직선 구간이 끊긴 벽의 반대편에 적을 두면 벽을 뚫는 이동을 지시하지 않는다", () => {
+    const routes = new VillageRoutes(512, 384, [new Geom.Rectangle(220, 0, 40, 384)]);
+    const enemy = { x: 300, y: 216 };
+    assert.equal(routes.waypoint(enemy, { x: 124, y: 240 }), enemy);
+});
+
+test("조준선과 보스 돌진은 인덱스 순서에 상관없이 가장 가까운 충돌면에서 끝난다", () => {
+    const routes = new VillageRoutes(512, 384, obstacles);
+    const points = [{ x: -20, y: 248 }, { x: 500, y: 248 }, { x: 130, y: 100 },
+        { x: 184, y: 72 }, { x: 184, y: 350 }, { x: 600, y: 408 }, { x: 0, y: 0 }];
+    for (const rectangles of [routes.footprints, routes.padded]) {
+        for (const a of points) for (const b of points) {
+            const line = new Geom.Line(a.x, a.y, b.x, b.y);
+            const hits = rectangles.flatMap(rect => Geom.Intersects.GetLineToRectangle(line, rect));
+            const distance = p => Math.hypot(p.x - a.x, p.y - a.y);
+            assert.deepEqual(routes.firstContact(a, b, rectangles), hits.sort((u, v) => distance(u) - distance(v))[0]);
+        }
+    }
+});

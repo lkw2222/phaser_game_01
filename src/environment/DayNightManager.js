@@ -15,6 +15,19 @@ const phases = [
     { minute: 15, sight: 6,    dark: 0,    shade: 0x45314a, sky: 0xffd584, lamp: 0,    mist: 0,    sun: 1 }
 ];
 
+// 숲은 한밤중부터 골짜기에 안개가 고인다. 전투 시야와 시계는 공통 시간표를 따른다.
+const forest = [
+    { shade: 0x031121, sky: 0x82c5ec, fog: 0x6097ba, mist: 0.68 },
+    { shade: 0x031121, sky: 0x82c5ec, fog: 0x6097ba, mist: 0.74 },
+    { shade: 0x051a2e, sky: 0x79c1e5, fog: 0x75abca, mist: 0.9 },
+    { shade: 0x102440, sky: 0x93c4ff, fog: 0x9fbfdc, mist: 1 },
+    { shade: 0x233251, sky: 0xb4c8fc, fog: 0xbbcbe9, mist: 0.88 },
+    { shade: 0x373254, sky: 0xe7adbc, fog: 0xf0d6d7, mist: 0.73 },
+    { shade: 0x483241, sky: 0xff986e, fog: 0xffdaad, mist: 0.5 },
+    { shade: 0x463643, sky: 0xffbd6c, fog: 0xffe2a3, mist: 0.22 },
+    { shade: 0x45314a, sky: 0xffdb8a, fog: 0xffedb5, mist: 0 }
+];
+
 function mix(a, b, t) {
     return a + (b - a) * t;
 }
@@ -26,7 +39,7 @@ function color(a, b, t) {
 }
 
 // 웨이브 시각만으로 계산해 배속, 되감기, 재시작에도 같은 장면을 재현한다.
-export function dayNightAt(elapsedMs) {
+export function dayNightAt(elapsedMs, terrain = "village") {
     const ms = Math.max(0, Math.min(elapsedMs, DURATION_MS));
     const minute = ms / 60_000;
     let i = 1;
@@ -35,6 +48,8 @@ export function dayNightAt(elapsedMs) {
     const b = phases[i];
     const u = (minute - a.minute) / (b.minute - a.minute);
     const t = u * u * (3 - 2 * u);
+    const palette = terrain === "forest" ? forest : phases;
+    const start = palette[i - 1], end = palette[i];
     const dark = mix(a.dark, b.dark, t);
     const clock = Math.floor(ms * 360 / DURATION_MS);
     const hh = String(Math.floor(clock / 60)).padStart(2, "0");
@@ -44,9 +59,10 @@ export function dayNightAt(elapsedMs) {
         ms, label: `${phase}  ${hh}:${mm}`,
         radius: BASE_SIGHT * mix(a.sight, b.sight, t),
         fullView: a.minute === 14 ? t : 0,
-        dark, shade: color(a.shade, b.shade, t), sky: color(a.sky, b.sky, t),
+        dark, shade: color(start.shade, end.shade, t), sky: color(start.sky, end.sky, t),
+        fog: terrain === "forest" ? color(start.fog, end.fog, t) : null,
         lamp: mix(a.lamp, b.lamp, t),
-        mist: mix(a.mist, b.mist, t),
+        mist: mix(start.mist, end.mist, t),
         sun: mix(a.sun, b.sun, t),
         blast: dark / phases[0].dark
     };

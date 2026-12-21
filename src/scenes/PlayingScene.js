@@ -1,10 +1,11 @@
 import { createVillage } from "./Village";
+import { createForest } from "./Forest";
 import TrackMarks from "../effects/TrackMarks";
 import SpeedHud from "../effects/SpeedHud";
 import { createNightLighting } from "../effects/NightLighting";
 import { dayNightAt } from "../environment/DayNightManager";
 import { drawTracers } from "../effects/CombatEffects";
-import { impactPoint, playObstacleImpact } from "../effects/ObstacleImpact";
+import { resolveBullets } from "../weapons/ProjectileCollision";
 import { Scene } from 'phaser';
 import Config from "../Config";
 import Player from "../units/Player";
@@ -16,7 +17,7 @@ import EscapeZone from "./EscapeZone";
 import EscapeMarker from "../effects/EscapeMarker";
 import { showRunResult } from "../effects/RunResult";
 import WaveManager from "../waves/WaveManager";
-import { WAVES } from "../waves/WaveData";
+import { stageById } from "../stages/StageData";
 import { enableWaveDebug } from "../waves/WaveDebug";
 import Turret from "../units/Turret";
 import { acquireUpgrade, pickRandomUpgrades } from "../upgrades/UpgradeData";
@@ -32,6 +33,8 @@ import { SMOKE_MS, SMOKE_RADIUS } from "../items/Smoke.js";
 import ItemBar from "../items/ItemBar";
 import { SLOT_KEYS } from "../items/ItemSlots.js";
 
+const terrainBuilders = { village: createVillage, forest: createForest };
+
 // Phaser의 setColor는 같은 색을 다시 넘겨도 텍스트 텍스처를 갱신한다.
 function setWarningColor(text, warning) {
     const color = warning ? "#ff7865" : "#f0e9d1";
@@ -46,7 +49,7 @@ export class PlayingScene extends Scene {
         super("PlayingScene")
     }
 
-    create({ vehicle }) {
+    create({ vehicle, stageId }) {
         /**
          * 게임 오버 상태 초기화
          * Clock(this.time)은 재시작 시 paused 값이 유지되므로 명시적으로 해제한다.
@@ -63,8 +66,10 @@ export class PlayingScene extends Scene {
         /**
          * 맵 크기 설정
          */
-        this.physics.world.setBounds(0, 0, Config.mapWidth, Config.mapHeight);
-        this.cameras.main.setBounds(0, 0, Config.mapWidth, Config.mapHeight);
+        this.stage = stageById(stageId);
+        const { width, height, spawn, terrain } = this.stage;
+        this.physics.world.setBounds(0, 0, width, height);
+        this.cameras.main.setBounds(0, 0, width, height);
         // 카메라를 축소해도 HUD와 나중에 열리는 상점·스킬 메뉴는 원래 크기로 입력을 받는다.
         const world = this.cameras.main;
         const hud = this.cameras.add();
@@ -76,18 +81,18 @@ export class PlayingScene extends Scene {
         this.events.on("prerender", assignCamera);
         this.events.once("shutdown", () => this.events.off("prerender", assignCamera));
 
-        this.waves = new WaveManager();
+        this.waves = new WaveManager(this.stage);
         this.music = this.registry.get("soundtrack");
         this.music.setQuiet(false);
         this.music.play("night");
-        this.dayNight = dayNightAt(0);
-        this.village = createVillage(this, Config.mapWidth, Config.mapHeight);
+        this.dayNight = dayNightAt(0, terrain);
+        this.village = terrainBuilders[terrain](this, width, height);
 
         /**
          * 플레이어
          * @type {Player}
          */
-        this.m_player = new Player(this, Config.mapWidth / 2, Config.mapHeight / 2, vehicle);
+        this.m_player = new Player(this, spawn.x, spawn.y, vehicle);
         this.m_turret = new Turret(this.m_player);
         this.trackMarks = new TrackMarks(this, this.m_player);
         this.tracers = this.add.graphics().setDepth(29);
@@ -117,11 +122,12 @@ export class PlayingScene extends Scene {
         this.m_enemies = this.physics.add.group();
         this.spawnEnemy = type => spawnEnemy(this, type);
         this.bosses = new Map();
+        this.sinceRocketAimMs = Infinity;
         this.escapeZone = null;
         this.escapeMarker = null;
         const unlockExit = stats => {
             if (!stats.isFinal || this.escapeZone || this.m_isGameOver) return;
-            this.escapeZone = new EscapeZone(this.m_player, this.village.roads, Config.mapWidth);
+            this.escapeZone = new EscapeZone(this.m_player, this.village.roads, width);
         };
         this.events.on("boss-defeated", unlockExit);
         this.events.once("shutdown", () => this.events.off("boss-defeated", unlockExit));
@@ -130,17 +136,18 @@ export class PlayingScene extends Scene {
             if (!boss) return false;
             this.bosses.set(boss, new BossHud(this, boss));
             boss.once("destroy", () => this.bosses.delete(boss));
+            this.events.emit("boss-spawned", boss);
             return true;
         };
         this.physics.add.collider(this.m_player, this.village.obstacles, (player, obstacle) => {
             obstacle.highlight.contact();
         }, shouldCollideWithObstacle);
-        this.physics.add.collider(this.m_enemies, this.village.obstacles);
-        this.physics.add.overlap(this.m_bullets, this.village.obstacles, (bullet, obstacle) => {
-            const point = impactPoint(bullet.body, obstacle.body);
-            playObstacleImpact(this, point, bullet.m_isExplosive, bullet.m_blastScale, bullet.start);
-            bullet.destroy();
-        });
+        this.physics.add.collider(this.m_enemies, this.village.obstacles, null,
+            enemy => !enemy.stats.flying);
+        const physicsWorld = this.physics.world;
+        const checkBullets = () => resolveBullets(this);
+        physicsWorld.on("worldstep", checkBullets);
+        this.events.once("shutdown", () => physicsWorld.off("worldstep", checkBullets));
 
         /**
          * 브라우저 기본 우클릭 비활성화
@@ -176,19 +183,6 @@ export class PlayingScene extends Scene {
             if (event.repeat) return;
             this.toggleShop();
         });
-
-        /**
-         * 총알과 적 충돌 이벤트
-         */
-        this.physics.add.overlap(
-            this.m_bullets,
-            this.m_enemies,
-            (bullet, enemy) => bullet.hit(enemy),
-            // 관통 중 같은 적과 여러 프레임 겹쳐도 한 번만 타격한다.
-            (bullet, enemy) => bullet.active && enemy.m_canHit && !bullet.hitTargets?.has(enemy)
-                && !bullet.bounced?.has(enemy),
-            this
-        );
 
         this.physics.add.overlap(this.m_player, this.m_enemies, (player, enemy) => {
             if (player.skills.levels.ram && enemy.m_canHit) this.skillEffects.ram(enemy);
@@ -345,11 +339,12 @@ export class PlayingScene extends Scene {
         pointer.updateWorldPoint(this.cameras.main);
         for (const round of this.rounds) round.update(delta, pointer);
 
+        this.sinceRocketAimMs += delta;
         this.waves.advance(delta, this.regularEnemyCount, this.spawnEnemy, this.spawnBoss);
         this.music.battle(this.waves, this.bosses.size, this.escapeZone);
         let row = 0;
         for (const hud of this.bosses.values()) hud.update(row++, this.m_player);
-        this.dayNight = dayNightAt(this.waves.elapsedMs);
+        this.dayNight = dayNightAt(this.waves.elapsedMs, this.stage.terrain);
         this.supplies.update(delta);
         this.artillery.update(pointer, delta);
         this.gunship.update(delta);
@@ -399,7 +394,7 @@ export class PlayingScene extends Scene {
             this.m_waveText.setText(distance === 0 ? "탈출 완료" : `탈출 지점으로 이동 · ${Math.ceil(distance / 10)} m`);
         } else {
             this.m_waveText.setText(this.waves.current
-                ? `웨이브 ${this.waves.index + 1} / ${WAVES.length}`
+                ? `${this.stage.name}  ·  웨이브 ${this.waves.index + 1} / ${this.waves.schedule.length}`
                 : this.bosses.size ? "보스 전투" : "웨이브 종료");
         }
     }

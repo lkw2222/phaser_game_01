@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import WaveManager, { pickEnemy } from "../src/waves/WaveManager.js";
 import { DURATION_MS, WAVES } from "../src/waves/WaveData.js";
+import { stageById } from "../src/stages/StageData.js";
 
 test("15분 동안 각 시간대의 생성 주기와 비율을 지킨다", () => {
     assert.equal(DURATION_MS, 900_000);
@@ -27,6 +28,27 @@ test("15분 동안 각 시간대의 생성 주기와 비율을 지킨다", () =>
     assert.deepEqual(totals, [60, 120, 85, 141, 200, 127, 571, 200]);
     assert.equal(waves.current, undefined);
     waves.advance(5000, 0, () => assert.fail("종료 후 생성"));
+});
+
+test("숲길의 모든 웨이브를 순서대로 진행하면 세 보스가 한 번씩 등장하고 일반 적 생성이 끝난다", () => {
+    const forest = stageById("forest");
+    const waves = new WaveManager(forest);
+    const totals = forest.waves.map(() => 0);
+    const bosses = [];
+    while (waves.elapsedMs < DURATION_MS + 1000) {
+        waves.advance(137, 0, () => {
+            totals[waves.index]++;
+            return true;
+        }, boss => {
+            assert.ok(waves.elapsedMs >= boss.atMs && waves.elapsedMs - boss.atMs < 137);
+            bosses.push(boss);
+            return true;
+        });
+    }
+    assert.deepEqual(totals, [60, 111, 73, 153, 200, 127, 571, 200]);
+    assert.deepEqual(bosses, forest.bosses);
+    assert.equal(waves.current, undefined);
+    waves.advance(5000, 0, () => assert.fail("종료 후 생성"), () => assert.fail("보스 재등장"));
 });
 
 test("생성 상한 및 위치 탐색 실패 시 다음 주기로 미룬다", () => {

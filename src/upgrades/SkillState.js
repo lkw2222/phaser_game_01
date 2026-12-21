@@ -1,4 +1,4 @@
-import { SKILLS, masteryPercent } from "./UpgradeData.js";
+import { SKILLS, SPLASH_DAMAGE_BONUS, masteryPercent } from "./UpgradeData.js";
 
 // 한 판에만 유지되는 효과와 재사용 시간. 씬이 멈추면 advance도 멈춘다.
 export default class SkillState {
@@ -27,6 +27,12 @@ export default class SkillState {
 
     get fireRate() {
         return this.frenzy ? 1 + this.value("frenzy") / 100 : 1;
+    }
+
+    // 공격력과 폭발 범위 보너스를 모두 적용한 뒤 발사 시점에 한 번만 반올림한다.
+    splashDamage(base) {
+        const multiplier = (1 + SPLASH_DAMAGE_BONUS) ** (this.levels.splashRadius || 0);
+        return Math.round(base * this.player.m_stats.damage * multiplier);
     }
 
     onKill(exp = 0, money = 0) {

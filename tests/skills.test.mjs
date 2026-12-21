@@ -99,6 +99,28 @@ test("기본 스킬 강화는 정확히 다섯 번만 적용하고 잠긴 스킬
     assert.equal(player.m_upgradeCounts.damage, 5);
 });
 
+test("폭발 범위는 매 레벨 반경 5%, 범위 피해 15%를 곱하고 직격 피해를 유지한다", () => {
+    const up = find("splashRadius");
+    const player = {
+        m_upgradeCounts: {}, m_stats: { damage: 1, splashRadius: 1 },
+        upgradeSplashRadius(pct) { this.m_stats.splashRadius *= 1 + pct; }
+    };
+    const skills = new SkillState(player);
+    const enemy = { m_hp: 100, stats: { hp: 100 } };
+    for (let n = 0; n <= 5; n++) {
+        if (n) assert.ok(acquireUpgrade(player, up));
+        assert.ok(Math.abs(player.m_stats.splashRadius - 1.05 ** n) < 1e-10);
+        for (const base of [15, 9, 140]) {
+            assert.equal(skills.splashDamage(base), Math.round(base * 1.15 ** n));
+        }
+        assert.equal(weaponDamage(skills, enemy, 35, 0, true, false).damage, 35);
+    }
+    player.m_stats.damage = 1.15;
+    assert.equal(skills.splashDamage(15), Math.round(15 * 1.15 ** 6));
+    assert.match(up.cardText(0), /폭발 반경 \+5%.*\n범위 피해 \+15%/);
+    assert.equal(up.summary(5), "반경 +28% · 피해 +101%");
+});
+
 test("즉사 확률은 1~3%이며 직격에만 적용하고 보스는 3배 피해로 바꾼다", () => {
     const enemy = { m_hp: 500, stats: { hp: 500 } };
     for (let n = 1; n <= 3; n++) {

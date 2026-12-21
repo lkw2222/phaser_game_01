@@ -2,6 +2,7 @@
 //  https://newdocs.phaser.io/docs/3.70.0/Phaser.Types.Core.GameConfig
 import {AUTO, Scale} from "phaser";
 import {PreloadScene} from "./scenes/PreloadScene";
+import {StageSelectScene} from "./scenes/StageSelectScene";
 import {VehicleSelectScene} from "./scenes/VehicleSelectScene";
 import {PlayingScene} from "./scenes/PlayingScene";
 
@@ -9,8 +10,6 @@ const config = {
     type: AUTO,
     width: 1024,
     height: 768,
-    mapWidth: 3072,
-    mapHeight: 3072,
     parent: 'game-container',
     backgroundColor: '#ffffff',
     pixelArt: true,
@@ -18,7 +17,7 @@ const config = {
         mode: Scale.FIT,
         autoCenter: Scale.CENTER_BOTH
     },
-    scene: [PreloadScene, VehicleSelectScene, PlayingScene],
+    scene: [PreloadScene, StageSelectScene, VehicleSelectScene, PlayingScene],
     physics: {
         default: "arcade",
         arcade: {
