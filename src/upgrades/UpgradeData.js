@@ -1,3 +1,5 @@
+import { pelletCount } from "../weapons/StrykerAmmo.js";
+
 const SPLASH_RADIUS_BONUS = 0.05;
 export const SPLASH_DAMAGE_BONUS = 0.15;
 const MOVE_SPEED_BONUS = 0.10;
@@ -72,11 +74,13 @@ export const SKILLS = {
     instant: skill("bulletSpeed", "즉사", [1, 2, 3], v => `직격 시 ${v}% 확률로 즉사\n보스는 피해 3배`),
     chain: skill("splashRadius", "연쇄 폭발", [20, 30, 40], v => `주포 폭발로 처치 시 ${v}%\n확률로 재폭발 · 최대 3회`),
     fire: skill("splashRadius", "백린탄", [10, 15, 20], (v, n) => `주포 착탄 지점에 ${n + 2}초간\n화염 지대 · 초당 피해 ${v}`),
-    pierce: skill("subPierce", "관통 강화", [35, 45, 55], v => `보조무기 관통 확률을\n${v}%로 증가`),
-    bounce: skill("subPierce", "도비탄", [70, 80, 90], (v, n) => `첫 관통 시 주변 ${n + 2}마리에게\n공격력의 ${v}% 피해`)
+    pierce: skill("subPierce", "관통 강화", [35, 45, 55], (v, n, loadout) =>
+        `${loadout?.main === "canister" ? "주무기" : "보조무기"} 관통 확률을\n${v}%로 증가`),
+    bounce: skill("subPierce", "도비탄", [70, 80, 90], (v, n, loadout) =>
+        `첫 관통 시 주변 ${n + 2}마리에게\n${loadout?.main === "canister" ? "산탄 1개 공격력" : "공격력"}의 ${v}% 피해`)
 };
 export const ADVANCED = Object.entries(SKILLS).map(([key, data]) => ({
-    key, ...data, summary: n => data.describe(data.values[n - 1], n)
+    key, ...data, summary: (n, loadout) => data.describe(data.values[n - 1], n, loadout)
 }));
 
 export function maxLevel(up) {
@@ -91,8 +95,25 @@ export function branches(counts) {
     return ADVANCED.filter(up => counts[up.key]);
 }
 
+// 같은 스킬 계열과 해금 조건을 유지한다. 추첨과 획득이 동일한 카드 객체를 사용해야 한다.
+const canisterPierce = {
+    ...UPGRADE_DATA.find(up => up.key === "subPierce"),
+    name: "주무기 관통",
+    cardText: (n, chance) => `발사당 ${chance ? chance + "%" : pierceChanceText} 확률로\n산탄마다 ${n} → ${n + 1}마리 관통`
+};
+
+const morePellets = {
+    key: "pellets", name: "산탄 수 증가",
+    cardText: n => `캐니스터탄 한 발당 산탄 +2개\n${pelletCount(n)}개 → ${pelletCount(n + 1)}개`,
+    summary: n => `발당 ${pelletCount(n)}개`
+};
+
 export function basicUpgrades(loadout) {
-    return UPGRADE_DATA.filter(up => !loadout?.disabledSkills?.includes(up.key));
+    const basic = UPGRADE_DATA.filter(up => !loadout?.disabledSkills?.includes(up.key));
+    if (loadout?.main === "canister") {
+        return [...basic.map(up => up.key === "subPierce" ? canisterPierce : up), morePellets];
+    }
+    return basic;
 }
 
 export function availableUpgrades(counts, loadout) {

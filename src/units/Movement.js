@@ -9,7 +9,8 @@ const HEAD_ON_COS = Math.cos(15 * Math.PI / 180);
 
 // 키를 놓으면 현재 속도를 유지한다. 반대 방향 입력이 계속될 때만 정지 후 반대 기어로 전환한다.
 export class Drive {
-    constructor() {
+    constructor(wheeled = false) {
+        this.wheeled = wheeled;
         this.speed = 0;
         this.shiftMs = 0;
         this.braking = false;
@@ -39,9 +40,9 @@ export class Drive {
         if (!this.speed) this.drifting = false;
 
         // 회전 입력을 놓을 때만 짧은 여운을 주고, 반대로 꺾으면 바로 제어권을 돌려준다.
-        const steering = turnMultiplier(this.speed, max, min);
-        const target = turn * turnRate * steering * (this.drifting ? 1.45 : 1);
-        if (turn) {
+        const steering = this.wheeled ? wheelSteering(this.speed, max, min) : turnMultiplier(this.speed, max, min);
+        const target = turn * turnRate * steering * (this.drifting ? (this.wheeled ? 1.85 : 1.45) : 1);
+        if (turn || (this.wheeled && !this.speed)) {
             this.turnRate = target;
         } else {
             const decay = turnRate * delta / (this.drifting ? 95 : 55);
@@ -53,7 +54,7 @@ export class Drive {
         this.recoveryMs = this.drifting ? 150 : Math.max(0, this.recoveryMs - delta);
         const speedRatio = Math.abs(this.speed) / max;
         const normalLag = 135 * Math.max(0, (speedRatio - 0.3) / 0.7);
-        const lag = slide * (this.drifting ? 940 : Math.max(this.recoveryMs, normalLag));
+        const lag = slide * (this.drifting ? (this.wheeled ? 1200 : 940) : Math.max(this.recoveryMs, normalLag));
         if (previous * this.speed <= 0 || this.travelAngle === null || !lag) {
             this.travelAngle = heading;
             this.recoveryMs = 0;
@@ -67,6 +68,7 @@ export class Drive {
 
     stop(heading) {
         this.speed = 0;
+        if (this.wheeled) this.turnRate = 0;
         this.recoveryMs = 0;
         this.drifting = false;
         this.driftWindow = 0;
@@ -99,10 +101,17 @@ export class Drive {
         if (delta < 1e-8) return;
         this.braking = false;
         const limit = input > 0 ? max : min;
-        const step = delta / (input > 0 ? FORWARD_MS : REVERSE_MS);
+        const forwardMs = this.wheeled ? 2000 : FORWARD_MS;
+        const step = delta / (input > 0 ? forwardMs : REVERSE_MS);
         const ratio = this.speed / limit + step;
         this.speed = ratio >= 1 - 1e-10 ? limit : limit * ratio;
     }
+}
+
+// 차륜은 구를 때만 조향한다. 저속에서 좁게 돌고 후진할 때는 차체 회전 방향이 뒤집힌다.
+function wheelSteering(speed, max, min) {
+    const ratio = Math.min(1, speed / (speed < 0 ? min : max));
+    return Math.sign(speed) * Math.min(1, ratio / 0.22) * (2.25 - 1.2 * ratio);
 }
 
 export function speedPercent(speed, max, min) {

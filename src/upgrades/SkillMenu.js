@@ -1,5 +1,5 @@
 import {
-    UPGRADE_DATA, basicUpgrades, maxLevel, hasAdvanced, UNLOCK_AT, BRANCH_LIMIT, branches, cumulativePercent
+    basicUpgrades, maxLevel, hasAdvanced, UNLOCK_AT, BRANCH_LIMIT, branches, cumulativePercent
 } from "./UpgradeData.js";
 
 // 9×9 픽셀 문양. 한 줄을 9비트로 읽는다.
@@ -12,6 +12,7 @@ const ICONS = {
     bulletSpeed: [0, 0, 30, 223, 511, 223, 30, 0, 0],
     splashRadius: [16, 146, 84, 56, 511, 56, 84, 146, 16],
     subPierce: [68, 68, 68, 6, 511, 6, 68, 68, 68],
+    pellets: [257, 84, 0, 68, 16, 40, 16, 56, 16],
     mastery: [16, 56, 254, 124, 108, 257, 198, 108, 56],
     critical: [16, 16, 56, 124, 511, 124, 56, 16, 16],
     execute: [3, 7, 14, 156, 88, 48, 104, 196, 128],
@@ -68,6 +69,8 @@ function drawIcon(g, x, y, key, color) {
 
 export function showSkillMenu(scene, level, choices, select, reroll) {
     const { cx, label, fixed, ui } = overlay(scene);
+    const loadout = scene.m_player.vehicle?.loadout;
+    const basic = basicUpgrades(loadout);
     const counts = scene.m_player.m_upgradeCounts;
     const owned = branches(counts);
     const full = owned.length === BRANCH_LIMIT;
@@ -102,7 +105,7 @@ export function showSkillMenu(scene, level, choices, select, reroll) {
     bind(confirm, apply).disableInteractive();
     choices.forEach((up, i) => {
         const x = cx + (i - (choices.length - 1) / 2) * 300;
-        const parent = UPGRADE_DATA.find(item => item.key === up.parent);
+        const parent = basic.find(item => item.key === up.parent);
         const n = counts[up.key] || 0;
         const max = maxLevel(up);
         const accent = parent ? 0xffcd72 : 0x89c6ef;
@@ -136,7 +139,7 @@ export function showSkillMenu(scene, level, choices, select, reroll) {
         label(x, 289, parent ? "★ 상위  ·  " + parent.name : "기본 스킬", 15, ink);
         label(x, 409, up.name, 25);
         label(x, 440, `Lv.${n}  →  Lv.${n + 1}`, 15, ink);
-        const effect = parent ? up.summary(n + 1) : up.cardText ? up.cardText(n, scene.m_player.skills.value("pierce")) :
+        const effect = parent ? up.summary(n + 1, loadout) : up.cardText ? up.cardText(n, scene.m_player.skills.value("pierce")) :
             `+${Math.round(up.pct * 100)}%\n누적 +${cumulativePercent(up.pct, n + 1)}%`;
         label(x, 508, effect, 16);
         let hint = n + 1 === max ? "최대 레벨 도달" : parent ? (n ? "상위 스킬 강화" : "선택 시 계열 확정") : "기본 스킬 강화";
@@ -188,7 +191,7 @@ export function showSkillSummary(scene) {
         }
         const n = counts[up.key];
         label(right + 14, y + 19, up.name + "   Lv." + n, 17, GOLD, 0);
-        label(right + 14, y + 52, up.summary(n), 14, WHITE, 0);
+        label(right + 14, y + 52, up.summary(n, scene.m_player.vehicle.loadout), 14, WHITE, 0);
     }
     const resume = label(cx, 621, "   계속하기  (ESC)   ", 18, "#10202b").setPadding(12, 10).setBackgroundColor(GOLD);
     bind(resume, () => scene.resumeGame());

@@ -1,4 +1,4 @@
-import { SKILLS, SPLASH_DAMAGE_BONUS, availableUpgrades, masteryPercent, pickRandomUpgrades } from "./UpgradeData.js";
+import { SKILLS, SPLASH_DAMAGE_BONUS, availableUpgrades, masteryPercent, pickRandomUpgrades, rollSubPierce } from "./UpgradeData.js";
 
 // 한 판에만 유지되는 효과와 재사용 시간. 씬이 멈추면 advance도 멈춘다.
 export default class SkillState {
@@ -32,6 +32,11 @@ export default class SkillState {
 
     roll(key, random = Math.random) {
         return !!this.levels[key] && random() * 100 < this.value(key);
+    }
+
+    rollPierce(random = Math.random) {
+        const chance = this.value("pierce");
+        return rollSubPierce(this.player.m_stats.subPierce, random(), chance ? chance / 100 : undefined);
     }
 
     get movement() {

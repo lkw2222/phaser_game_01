@@ -6,6 +6,7 @@ import { createNightLighting } from "../effects/NightLighting";
 import { dayNightAt } from "../environment/DayNightManager";
 import { drawTracers } from "../effects/CombatEffects";
 import { resolveBullets } from "../weapons/ProjectileCollision";
+import { CANISTER, SABOT } from "../weapons/StrykerAmmo";
 import { Scene } from 'phaser';
 import Config from "../Config";
 import Player from "../units/Player";
@@ -681,14 +682,39 @@ export class PlayingScene extends Scene {
 
         const dx = Math.cos(angle);
         const dy = Math.sin(angle);
+        const canister = this.m_player.m_mainWeapon.m_name === "canister";
         const pointAim = this.m_player.m_mainWeapon.m_name === "m242";
         const pointer = this.input.activePointer;
-        const end = pointAim ? { x: pointer.worldX, y: pointer.worldY } : { x: ox + dx * 350, y: oy + dy * 350 };
+        const range = canister ? CANISTER.range : 350;
+        const end = pointAim ? { x: pointer.worldX, y: pointer.worldY } : { x: ox + dx * range, y: oy + dy * range };
         const muzzle = { x: ox, y: oy };
         const close = pointAim && (end.x - ox) * dx + (end.y - oy) * dy < 0;
         const start = close ? this.m_turret : muzzle;
         const blocked = this.village.routes.firstContact(this.m_player, start);
         const contact = blocked || this.village.routes.firstContact(start, end);
+        if (canister && !blocked) {
+            // 양쪽 금색 경계는 산탄, 중심선 끝의 푸른 점은 날탄이 더 뻗는 방향이다.
+            for (const side of [-1, 1]) {
+                const a = angle + side * CANISTER.spread / 2;
+                const x = Math.cos(a), y = Math.sin(a);
+                const tip = { x: ox + x * range, y: oy + y * range };
+                const stop = this.village.routes.firstContact(muzzle, tip) || tip;
+                const length = Math.hypot(stop.x - ox, stop.y - oy);
+                for (let d = 16; d < length; d += 19) {
+                    const px = Math.round(ox + x * d), py = Math.round(oy + y * d);
+                    gfx.fillStyle(0x392018, 0.4).fillCircle(px, py, 2);
+                    gfx.fillStyle(0xffcb73, 0.78 - 0.34 * d / range).fillRect(px - 1, py - 1, 2, 2);
+                }
+            }
+            if (!contact) {
+                const tip = { x: ox + dx * SABOT.range, y: oy + dy * SABOT.range };
+                const stop = this.village.routes.firstContact(end, tip) || tip;
+                const length = Math.hypot(stop.x - ox, stop.y - oy);
+                for (let d = range; d < length; d += 18) {
+                    gfx.fillStyle(0x97eaff, 0.52).fillCircle(ox + dx * d, oy + dy * d, 1.3);
+                }
+            }
+        }
         const length = close ? 0 : Math.hypot((contact || end).x - ox, (contact || end).y - oy);
         for (let d = 7; !blocked && d < length; d += 13) {
             const alpha = 0.85 * (1 - d / Math.max(400, length + 50));

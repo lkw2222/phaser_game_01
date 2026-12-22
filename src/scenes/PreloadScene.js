@@ -40,6 +40,9 @@ export class PreloadScene extends Scene {
         for (const { preview } of STAGES.slice(1)) this.load.image(preview, `stages/${preview}.png`);
         this.load.image("patton-deploy", "village/patton-deploy.png");
         this.load.spritesheet("bradley-hull", "village/bradley-hull.png", { frameWidth: 40, frameHeight: 54 });
+        this.load.spritesheet("stryker-hull", "village/stryker-hull.png", { frameWidth: 40, frameHeight: 54 });
+        this.load.image("stryker-turret", "village/stryker-turret.png");
+        this.load.image("stryker-deploy", "village/stryker-deploy.png");
         for (const key of ["bradley-deploy", "bradley-turret", "bradley-launcher", "m242-round", "tow-missile"]) {
             this.load.image(key, `village/${key}.png`);
         }

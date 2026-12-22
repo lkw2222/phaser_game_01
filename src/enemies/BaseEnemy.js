@@ -2,6 +2,7 @@ import { worldDepth } from "../scenes/Village";
 import DamageText from "../effects/DamageText";
 import RewardText from "../effects/RewardText";
 import { SLOW_PERCENT, SmokeStatus } from "../items/Smoke";
+import { SCREAM_SPEED_FACTOR, tickScreamBoost } from "./Scream";
 
 const MOVE_INTERVAL_MS = 100;
 const HIT_FLASH_MS = 80;
@@ -21,6 +22,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         this.moveElapsedMs = 0;
         this.attackCooldownMs = 0;
         this.stunRemainingMs = 0;
+        this.screamBoostMs = 0;
         this.flashRemainingMs = 0;
         this.poseRemainingMs = 0;
         this.smoke = new SmokeStatus();
@@ -57,6 +59,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
 
         // 웨이브 배속과 시간 이동은 개별 적의 행동 속도에 영향을 주지 않는다.
         this._updateHitEffects(delta);
+        if (this.screamBoostMs) tickScreamBoost(this, delta);
         if (this.ramCooldown) this.ramCooldown = Math.max(0, this.ramCooldown - delta);
         if (this.pushMs) {
             this.pushMs = Math.max(0, this.pushMs - delta);
@@ -127,7 +130,8 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
     }
 
     get moveSpeed() {
-        return this.stats.speed * (this.smoke.slowed ? 1 - SLOW_PERCENT / 100 : 1);
+        const speed = this.stats.speed * (this.screamBoostMs ? SCREAM_SPEED_FACTOR : 1);
+        return speed * (this.smoke.slowed ? 1 - SLOW_PERCENT / 100 : 1);
     }
 
     canAttack(player) {
@@ -182,11 +186,21 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         bar.setAlpha(visibility).setVisible(width > 0);
         if (!bar.visible) return;
         bar.setPosition(this.x - width / 2, footY + 5);
-        if (this.barHp === this.m_hp) return;
+        const boosted = this.screamBoostMs > 0;
+        if (this.barHp === this.m_hp && this.barBoosted === boosted) return;
         this.barHp = this.m_hp;
+        this.barBoosted = boosted;
         const ratio = this.m_hp / this.stats.hp;
         bar.clear().fillStyle(0x000000, 0.55).fillRect(0, 0, width, 3);
         bar.fillStyle(ratio <= 0.3 ? 0xff2222 : 0xe85c46, 1).fillRect(0, 0, width * ratio, 3);
+        if (boosted) {
+            const x = width + 7;
+            bar.fillStyle(0x041820, 0.9).fillRoundedRect(x - 6, -5, 12, 13, 3);
+            bar.lineStyle(2, 0x70faff);
+            for (const y of [-3, 1]) {
+                bar.lineBetween(x - 4, y + 3, x, y).lineBetween(x, y, x + 4, y + 3);
+            }
+        }
     }
 
     hit(source, damage = source.m_dmg) {
@@ -207,7 +221,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         }
         if (this.m_hp === 0) {
             this.killedByArtillery = source.m_isArtillery;
-            this.queueDeath(Boolean(source.m_isExplosive));
+            this.queueDeath(Boolean(source.m_isExplosive || source.shatter));
             return;
         }
 

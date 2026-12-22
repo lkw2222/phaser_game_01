@@ -89,6 +89,7 @@ export const ENEMY_DATA = {
         hp: 150, speed: 20, damage: [2, 3], range: 50,
         attackIntervalMs: 1000, stunMs: 150,
         screamRange: 220, screamMs: 1000, screamIntervalMs: 8000, summonCount: 3,
+        screamBoostMs: 5000, screamSpeedPercent: 30,
         exp: 8, reward: [8, 12]
     }
 };

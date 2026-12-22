@@ -21,6 +21,7 @@ function contact(p, side, end) {
 
 export default class TrackMarks {
     constructor(scene, player) {
+        this.wheeled = player.drive.wheeled;
         this.graphics = scene.add.graphics().setDepth(0);
         this.dust = scene.add.graphics().setDepth(3);
         this.last = pose(player);
@@ -80,6 +81,17 @@ export default class TrackMarks {
             const width = mark.drift ? 10 : 6;
             const tx = width * cos, ty = width * sin * PITCH;
             const color = paved ? 0x171c22 : 0x332114;
+            if (this.wheeled) {
+                // 타이어가 굴러간 방향으로 가느다란 고무 자국 두 줄을 잇는다.
+                const w = mark.drift ? 3.5 : 2;
+                for (const n of [-1, 1]) {
+                    const px = x + n * w * cos, py = y + n * w * sin * PITCH;
+                    g.lineStyle(w + 1, color, alpha * (0.48 + 0.5 * skid))
+                        .lineBetween(px - 3.5 * sin, py + 3.5 * cos * PITCH, px + 3.5 * sin, py - 3.5 * cos * PITCH);
+                }
+                if (mark.dust && age < 900) drawDust(this.dust, mark, age);
+                continue;
+            }
             // 넓은 눌림 자국 위에 궤도 마디와 흙이 밀린 가장자리를 따로 그린다.
             const thickness = PITCH / Math.hypot(cos, sin * PITCH);
             g.lineStyle((mark.drift ? 8 : 6) * thickness, color, alpha * (mark.drift ? 0.63 : 0.32))

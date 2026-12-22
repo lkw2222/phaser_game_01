@@ -56,7 +56,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
         this.setAngle(28);
         this.armor = new TankArmor(scene, false, vehicle.id);
         this.driveLights = new DriveLights(this.armor, PITCH, deckHeight);
-        this.drive = new Drive();
+        this.drive = new Drive(vehicle.loadout.wheeled);
         this.bounceMs = 0;
         this.chassisOffset = 0;
         const shadowImage = createHullShadow(scene, this.armor.roof.texture.key);
@@ -149,7 +149,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
             damage: 1.0,
             bulletSpeed: 1.0,
             splashRadius: 1.0, // 범위공격(주포) 전용
-            subPierce: 0, // 보조무기 관통 발동 시 통과할 수 있는 적 수
+            subPierce: 0, // 관통 발동 시 기관총탄 또는 산탄 하나가 통과할 수 있는 적 수
         };
 
         /**

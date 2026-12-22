@@ -1,5 +1,6 @@
 import Zombie from "./Zombie";
 import { ENEMY_DATA } from "./EnemyData";
+import { finishScream } from "./Scream";
 
 export default class ScreamerZombie extends Zombie {
     constructor(scene, spawn) {
@@ -8,11 +9,6 @@ export default class ScreamerZombie extends Zombie {
         this.screamRemaining = 0;
         this.rings = scene.add.graphics().setDepth(21);
         this.once("destroy", () => this.rings.destroy());
-    }
-
-    canSummon() {
-        const wave = this.scene.waves.current;
-        return wave && this.scene.regularEnemyCount < wave.limit;
     }
 
     updateBehavior(player, delta) {
@@ -24,7 +20,7 @@ export default class ScreamerZombie extends Zombie {
             this.screamCooldown = stats.screamIntervalMs;
         }
         if (!this.screamRemaining) {
-            if (this.smoke.control || this.screamCooldown || this.stunRemainingMs || !this.canSummon()
+            if (this.smoke.control || this.screamCooldown || this.stunRemainingMs || !this.scene.waves.current
                 || Phaser.Math.Distance.BetweenPoints(this, player) > stats.screamRange) {
                 super.updateBehavior(player, delta);
                 return;
@@ -40,6 +36,7 @@ export default class ScreamerZombie extends Zombie {
         if (this.screamRemaining) {
             if (!this.visible) return;
             const progress = 1 - this.screamRemaining / stats.screamMs;
+            g.lineStyle(2, 0x70faff, 0.45 * progress).strokeCircle(this.x, this.y, stats.screamRange * progress);
             for (let i = 0; i < 3; i++) {
                 const t = progress * 1.6 - i * 0.3;
                 if (t < 0 || t >= 1) continue;
@@ -49,8 +46,6 @@ export default class ScreamerZombie extends Zombie {
         }
 
         this.screamCooldown = stats.screamIntervalMs;
-        for (let i = 0; i < stats.summonCount && this.canSummon(); i++) {
-            if (!this.scene.spawnEnemy("zombie")) break;
-        }
+        finishScream(this);
     }
 }

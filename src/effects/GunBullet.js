@@ -1,5 +1,4 @@
 import { impactFlash } from "./CombatEffects";
-import { rollSubPierce } from "../upgrades/UpgradeData";
 
 export default class GunBullet extends Phaser.Physics.Arcade.Sprite {
     constructor(scene, sprite, bearing) {
@@ -20,8 +19,7 @@ export default class GunBullet extends Phaser.Physics.Arcade.Sprite {
         const stats = scene.m_player.m_stats;
         this.m_dmg = Math.round(12 * stats.damage);
         this.m_speed = 400 * stats.bulletSpeed;
-        const chance = scene.m_player.skills.value("pierce");
-        this.m_pierce = rollSubPierce(stats.subPierce, Math.random(), chance ? chance / 100 : undefined);
+        this.m_pierce = scene.m_player.skills.rollPierce();
         if (this.m_pierce > 0) this.hitTargets = new Set();
         this.m_type = "bullet";
 

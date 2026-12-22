@@ -1,6 +1,8 @@
 import Bullet from "../effects/Bullet";
 import GunBullet from "../effects/GunBullet";
 import BradleyRound from "./BradleyRound";
+import StrykerRound from "./StrykerRound";
+import { CANISTER, SABOT } from "./StrykerAmmo";
 import { playObstacleImpact } from "../effects/ObstacleImpact";
 import { muzzleFlash } from "../effects/CombatEffects";
 
@@ -18,15 +20,17 @@ export const WEAPON_DATA = {
         maxAmmo : 30 // 기본 상태에서 양쪽 모두 연속 사용 약 45초
     },
     "machinegun" : {
-        label: "보조",
+        label: "보조", menuLabel: "기관총",
         bulletClass : GunBullet,
         soundKey : "machinegun_shot",
         soundConfig : { volume: 0.7, detune: 800 },
         fireDelay : 150,
         maxAmmo : 300
     },
+    canister: { ...CANISTER, bulletClass: StrykerRound },
+    sabot: { ...SABOT, bulletClass: StrykerRound },
     m242: {
-        label: "M242", bulletClass: BradleyRound,
+        label: "M242", menuLabel: "M242 부시마스터", bulletClass: BradleyRound,
         soundKey: "gunship-40", soundConfig: { volume: 0.44, rate: 1.35 },
         fireDelay: 300, maxAmmo: 120, speed: 800,
         damage: 22, splash: 9, radius: 44
@@ -79,10 +83,10 @@ export default class Weapon {
         this.m_sound.play();
         const turret = this.m_scene.m_turret;
         turret.aimAt(pointer);
-        if (this.m_BulletClass === BradleyRound) {
+        if (this.m_BulletClass === BradleyRound || this.m_BulletClass === StrykerRound) {
             const data = WEAPON_DATA[this.m_name];
             const muzzle = data.guided ? turret.secondaryMuzzle() : turret.muzzle();
-            new BradleyRound(this.m_scene, muzzle, pointer, data);
+            new this.m_BulletClass(this.m_scene, muzzle, pointer, data);
             return;
         }
         const heavy = this.m_name === "cannon";

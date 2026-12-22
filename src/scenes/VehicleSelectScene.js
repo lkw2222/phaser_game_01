@@ -26,18 +26,27 @@ export class VehicleSelectScene extends SelectionScene {
             });
         }
 
-        this.label(cx, 143, "STAGE 01   ·   " + stage.name, 21, "#ffda8c").setShadow(0, 2, "#06111e", 3);
-        this.label(cx, 708, "←   →    전차 선택          Enter    출격", 17, "#b6ced9");
-        this.showChoices(VEHICLES, 0, { top: 474, cardWidth: 394, cardHeight: 184, action: "출격" },
+        this.label(cx, 30, "STAGE 01   ·   " + stage.name, 18, "#ffda8c").setShadow(0, 2, "#06111e", 3);
+        const hint = this.label(cx, 708, "", 17, "#b6ced9");
+        this.showChoices(VEHICLES, 0, { top: 456, cardWidth: 300, cardHeight: 208, action: "출격" },
             vehicle => this.openScene("PlayingScene", { stageId: stage.id, vehicle }),
-            vehicle => preview.setTexture(vehicle.id + "-deploy"));
+            vehicle => {
+                preview.setTexture(vehicle.id + "-deploy");
+                const steering = vehicle.loadout.wheeled ? "          주행 중에만 방향 전환" : "";
+                hint.setText("←   →    전차 선택          Enter    출격" + steering);
+            });
     }
 
-    drawContent(x, top, { name, loadout }) {
+    drawContent(x, top, { id, name, loadout }) {
         const { hp, speed, main, sub } = loadout;
-        this.label(x, top + 31, name, 30, "#fff6df");
-        this.label(x, top + 66, `HP ${hp}    ·    기동력 ${speed}%`, 16, "#b6ced9");
-        const weapons = main === "m242" ? ["M242 부시마스터", "TOW"] : ["주포", "기관총"];
-        this.label(x, top + 97, `${weapons[0]} ${WEAPON_DATA[main].maxAmmo}발    ·    ${weapons[1]} ${WEAPON_DATA[sub].maxAmmo}발`, 16, "#d7e4ed");
+        const models = { patton: "M48 패튼", bradley: "M2 브래들리", stryker: "M1128 스트라이커" };
+        this.label(x, top + 25, models[id], 15, "#ffda8c");
+        this.label(x, top + 58, name, 27, "#fff6df");
+        this.label(x, top + 93, `HP ${hp}    ·    기동력 ${speed}%`, 16, "#b6ced9");
+        const weapon = key => {
+            const data = WEAPON_DATA[key];
+            return `${data.menuLabel || data.label} ${data.maxAmmo}발`;
+        };
+        this.label(x, top + 121, `${weapon(main)}   ·   ${weapon(sub)}`, 15, "#d7e4ed");
     }
 }
