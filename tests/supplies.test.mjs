@@ -5,24 +5,26 @@ import { SHOP_DATA } from "../src/shop/ShopData.js";
 import SupplyDrops from "../src/items/SupplyDrops.js";
 import ItemSlots from "../src/items/ItemSlots.js";
 
-test("탄약 2%, 체력 1%, 연막 각 0.2%, 포격 0.3%, AC-130 0.05% 중 하나만 드롭한다", () => {
+test("탄약 2%, 체력 1%, 연막과 유인기 각 0.2%, 네이팜 0.1%, 포격 0.3%, AC-130 0.05% 중 하나만 드롭한다", () => {
     const counts = {};
     for (let i = 0; i < 10000; i++) {
         const key = pickSupply(i / 10000) ?? "none";
         counts[key] = (counts[key] ?? 0) + 1;
     }
     assert.deepEqual(counts, {
-        ammo: 200, hp: 100, "smoke-veil": 20, "smoke-confuse": 20, "smoke-frost": 20,
-        "smoke-poison": 20, "smoke-fire": 20, "smoke-lure": 20, artillery: 30, gunship: 5, none: 9545
+        ammo: 200, hp: 100, "smoke-veil": 20, "smoke-fire": 20,
+        decoy: 20, napalm: 10, artillery: 30, gunship: 5, none: 9595
     });
     assert.equal(pickSupply(0.02), "hp");
     assert.equal(pickSupply(0.03), "smoke-veil");
-    assert.equal(pickSupply(0.042), "artillery");
-    assert.equal(pickSupply(0.045), "gunship");
-    assert.equal(pickSupply(0.0455), null);
+    assert.equal(pickSupply(0.034), "decoy");
+    assert.equal(pickSupply(0.036), "napalm");
+    assert.equal(pickSupply(0.037), "artillery");
+    assert.equal(pickSupply(0.040), "gunship");
+    assert.equal(pickSupply(0.0405), null);
 });
 
-test("연막과 포격 요청은 즉시 발동하지 않고 상점과 같은 아이템으로 빈칸에 들어간다", () => {
+test("연막탄과 전술 지원 아이템은 즉시 발동하지 않고 상점과 같은 아이템으로 빈칸에 들어간다", () => {
     const slots = new ItemSlots();
     const drops = new SupplyDrops({ itemBar: slots });
     drops.showMessage = () => {};
@@ -76,7 +78,7 @@ test("드롭마다 25초 후 깜박이고 30초에 아이콘과 그림자가 함
 
 test("만료 직전까지 획득할 수 있고 만료된 드롭은 슬롯에 들어가지 않는다", () => {
     const { drops, slots, messages } = groundDrops();
-    drops.drop(100, 0, 0.045);
+    drops.drop(100, 0, 0.040);
     drops.drop(200, 0, 0.03);
     drops.update(29998);
     drops.scene.m_player.x = 100;
@@ -95,7 +97,7 @@ test("공중에서 떨어진 아이템은 장애물 밑동을 벗어나 전차�
     const routes = drops.scene.village.routes;
     routes.candidates = () => [rect];
     routes.clear = p => p.y < rect.top || p.y > rect.bottom || p.x < rect.left || p.x > rect.right;
-    drops.drop(100, 96, 0.045);
+    drops.drop(100, 96, 0.040);
     const [item] = drops.items;
     assert.deepEqual([item.x, item.y], [100, 115]);
     Object.assign(drops.scene.m_player, { x: 100, y: 126 });
@@ -106,7 +108,7 @@ test("공중에서 떨어진 아이템은 장애물 밑동을 벗어나 전차�
 test("빈칸이 없거나 벽에 가려진 아이템은 바닥에 남고 자리가 생기면 한 번만 획득한다", () => {
     const { drops, slots, messages } = groundDrops();
     slots.items.fill(SHOP_DATA[0]);
-    drops.drop(10, 0, 0.042);
+    drops.drop(10, 0, 0.037);
     drops.update(16);
     assert.equal(drops.items.size, 1);
     slots.items[9] = null;

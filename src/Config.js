@@ -2,7 +2,6 @@
 //  https://newdocs.phaser.io/docs/3.70.0/Phaser.Types.Core.GameConfig
 import {AUTO, Scale} from "phaser";
 import {PreloadScene} from "./scenes/PreloadScene";
-import {StageSelectScene} from "./scenes/StageSelectScene";
 import {VehicleSelectScene} from "./scenes/VehicleSelectScene";
 import {PlayingScene} from "./scenes/PlayingScene";
 
@@ -17,7 +16,7 @@ const config = {
         mode: Scale.FIT,
         autoCenter: Scale.CENTER_BOTH
     },
-    scene: [PreloadScene, StageSelectScene, VehicleSelectScene, PlayingScene],
+    scene: [PreloadScene, VehicleSelectScene, PlayingScene],
     physics: {
         default: "arcade",
         arcade: {

@@ -107,15 +107,21 @@ export function availableUpgrades(counts, loadout) {
     return [...basic, ...advanced];
 }
 
-export function pickRandomUpgrades(counts, unlocked, random = Math.random, loadout) {
+export function pickRandomUpgrades(counts, unlocked, random = Math.random, loadout, previous = []) {
     const pool = availableUpgrades(counts, loadout);
-    for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(random() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
+    // 첫 추첨은 새로 해금한 두 갈래를, 다시 뽑기는 직전에 없던 카드를 우선한다.
+    const priority = pool.filter(up => previous.length ? !previous.includes(up) : unlocked && up.parent === unlocked);
+    const choices = [];
+    for (const group of [priority, pool.filter(up => !priority.includes(up))]) {
+        while (group.length && choices.length < 3) {
+            // 보유 스킬은 레벨과 관계없이 추첨권 2장. 한 번 뽑히면 두 장 모두 제외한다.
+            const tickets = group.flatMap(up => counts[up.key] ? [up, up] : [up]);
+            const picked = tickets[Math.floor(random() * tickets.length)];
+            choices.push(picked);
+            group.splice(group.indexOf(picked), 1);
+        }
     }
-    // 해금 직후에는 두 갈래를 함께 보여 줘서 선택 전에 서로 비교할 수 있다.
-    if (unlocked) pool.sort((a, b) => Number(b.parent === unlocked) - Number(a.parent === unlocked));
-    return pool.slice(0, 3);
+    return choices;
 }
 
 export function acquireUpgrade(player, up) {

@@ -1,6 +1,8 @@
 import { SMOKE_ITEMS } from "./Smoke.js";
 import { ARTILLERY_ITEM } from "./Artillery.js";
 import { GUNSHIP_ITEM } from "./Gunship.js";
+import { DECOY_ITEM } from "./Decoy.js";
+import { NAPALM_ITEM } from "./Napalm.js";
 
 export const HEAL_PERCENT = 30;
 export const AMMO_ITEM = {
@@ -17,6 +19,8 @@ export const DROPS = [
     { item: AMMO_ITEM, weight: 200 },
     { item: HP_ITEM, weight: 100 },
     ...SMOKE_ITEMS.map(item => ({ item, weight: 20, store: true })),
+    { item: DECOY_ITEM, weight: 20, store: true },
+    { item: NAPALM_ITEM, weight: 10, store: true },
     { item: ARTILLERY_ITEM, weight: 30, store: true },
     { item: GUNSHIP_ITEM, weight: 5, store: true }
 ];

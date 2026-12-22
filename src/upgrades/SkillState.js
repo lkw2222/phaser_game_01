@@ -1,16 +1,29 @@
-import { SKILLS, SPLASH_DAMAGE_BONUS, masteryPercent } from "./UpgradeData.js";
+import { SKILLS, SPLASH_DAMAGE_BONUS, availableUpgrades, masteryPercent, pickRandomUpgrades } from "./UpgradeData.js";
 
 // 한 판에만 유지되는 효과와 재사용 시간. 씬이 멈추면 advance도 멈춘다.
 export default class SkillState {
     constructor(player) {
         this.player = player;
         this.levels = player.m_upgradeCounts;
+        this.rerollUsed = false;
         this.frenzyKills = 0;
         this.frenzy = this.evade = this.evadeCooldown = this.supplyCooldown = 0;
         this.repairTime = 0;
         this.prevented = 0;
         this.expRemainder = 0;
         this.moneyRemainder = 0;
+    }
+
+    canReroll(choices) {
+        return !this.rerollUsed && choices.length > 0 &&
+            availableUpgrades(this.levels, this.player.vehicle?.loadout).some(up => !choices.includes(up));
+    }
+
+    reroll(choices, random = Math.random) {
+        if (!this.canReroll(choices)) return null;
+        const next = pickRandomUpgrades(this.levels, null, random, this.player.vehicle?.loadout, choices);
+        this.rerollUsed = true;
+        return next;
     }
 
     value(key) {

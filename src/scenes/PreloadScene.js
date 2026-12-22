@@ -28,7 +28,7 @@ export class PreloadScene extends Scene {
             bar.setAttribute("aria-valuenow", percent);
             value.textContent = percent + "%";
             if (this.readyFiles === 0) status.textContent = "게임 자원 불러오는 중";
-            if (this.readyFiles === total) status.textContent = "스테이지 선택 화면 준비 중";
+            if (this.readyFiles === total) status.textContent = "전차 선택 화면 준비 중";
         };
         this.load.once("start", update);
         this.load.on("filecomplete", () => {
@@ -36,8 +36,8 @@ export class PreloadScene extends Scene {
             update();
         });
         this.load.setPath('assets');
-        this.load.image("stage-sky", "stages/stage-sky.png");
-        for (const { preview } of STAGES) this.load.image(preview, `stages/${preview}.png`);
+        // 탈출 결과 화면에서 다음 스테이지를 미리 보여 준다.
+        for (const { preview } of STAGES.slice(1)) this.load.image(preview, `stages/${preview}.png`);
         this.load.image("patton-deploy", "village/patton-deploy.png");
         this.load.spritesheet("bradley-hull", "village/bradley-hull.png", { frameWidth: 40, frameHeight: 54 });
         for (const key of ["bradley-deploy", "bradley-turret", "bradley-launcher", "m242-round", "tow-missile"]) {
@@ -113,6 +113,7 @@ export class PreloadScene extends Scene {
         this.load.audio("track_skid", "sounds/effect/track_skid.wav");
         this.load.audio("artillery_shot", "sounds/effect/artillery_shot.mp3");
         this.load.audio("tow-launch", "sounds/effect/tow-launch.wav");
+        this.load.audio("jet-pass", "sounds/effect/jet-pass.wav");
         for (const name of ["incoming", "impact-1", "impact-2", "impact-3", "gunship-engine", "gunship-gau", "gunship-40"]) {
             this.load.audio(name, `sounds/effect/${name}.wav`);
         }
@@ -179,7 +180,7 @@ export class PreloadScene extends Scene {
         });
 
         this.registry.set("soundtrack", new Soundtrack(this.sound, this.game.events));
-        this.scene.get("StageSelectScene").events.once("render", () => screen.remove());
-        this.scene.start("StageSelectScene");
+        this.scene.get("VehicleSelectScene").events.once("render", () => screen.remove());
+        this.scene.start("VehicleSelectScene");
     }
 }

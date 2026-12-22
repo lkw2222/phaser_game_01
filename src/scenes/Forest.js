@@ -5,7 +5,6 @@ import { drawForestGround } from "../environment/ForestGround";
 import { createForestMist, createForestSunlight } from "../environment/ForestAtmosphere";
 import { createForestWind, forestWind } from "../environment/ForestWind";
 import ForestAmbience from "../audio/ForestAmbience";
-import ForestAlert from "../effects/ForestAlert";
 import { drawPowerLines, showRadioTower, towerLights } from "../environment/ForestTowers";
 import { EXIT_ROADS, inClearing, onTrail, surfaceSlide } from "../stages/ForestLayout";
 import { FOREST_OBSTACLES } from "../stages/ForestObstacles";
@@ -128,13 +127,11 @@ export function createForest(scene, width, height) {
     drawPowerLines(scene, width);
     const updateLights = towerLights(scene, towers);
     const ambience = new ForestAmbience(scene, towers);
-    const alert = new ForestAlert(scene, ambience.sounds.alert);
     scene.events.once("create", () => showRadioTower(scene));
 
     const update = (time, delta) => {
         const wind = forestWind(scene.waves.elapsedMs);
         ambience.update(delta, wind);
-        alert.update(delta);
         if (scene.m_isPaused || scene.m_isGameOver) return;
         softenScenery(scene, tallScenery, strips, delta);
         updateWind(wind, scene.dayNight);

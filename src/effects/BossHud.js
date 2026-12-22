@@ -1,4 +1,5 @@
 const style = { fontFamily: "sans-serif", fontSize: "15px", fontStyle: "bold", color: "#fff3db" };
+export const BOSS_HUD_WIDTH = 392;
 
 // 생존 시간 아래에 살아 있는 보스 수만큼 쌓는다. 화살표는 전차 기준 방향이다.
 export default class BossHud {
@@ -8,7 +9,7 @@ export default class BossHud {
         const title = scene.add.text(33, 4, name, style);
         // 긴 이름을 표시할 때도 광폭화 상태와 체력을 위한 공간을 유지한다.
         const extra = Math.max(0, title.width - 93);
-        const width = this.width = 392 + extra;
+        const width = this.width = BOSS_HUD_WIDTH + extra;
         const backdrop = scene.add.graphics();
         backdrop.fillStyle(0x0b101c, 0.91).fillRoundedRect(0, 0, width, 42, 6);
         backdrop.lineStyle(1, color, 0.65).strokeRoundedRect(0, 0, width, 42, 6);

@@ -148,7 +148,7 @@ export default class VillageRoutes {
         return this.next[index] >= 0;
     }
 
-    // 충각이나 교란 연막으로 밑동에 밀착하면 벽 쪽 속도를 주지 않고 여유 공간부터 확보한다.
+    // 충각이나 일반 연막탄으로 밑동에 밀착하면 벽 쪽 속도를 주지 않고 여유 공간부터 확보한다.
     escapePadding(point, candidates) {
         const { x, y } = point;
         for (const rect of candidates) {

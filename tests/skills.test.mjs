@@ -45,6 +45,49 @@ test("전투 숙련을 제외한 기본 8종은 3회 획득 시 해당 계열 2�
     }
 });
 
+test("보유한 기본·상위 스킬은 첫 추첨 가중치가 두 배이고 같은 카드는 중복되지 않는다", () => {
+    const counts = { damage: 4, critical: 1, mastery: 2 };
+    const pool = availableUpgrades(counts);
+    const tickets = pool.length + 3;
+    const draws = {};
+    for (let i = 0; i < tickets; i++) {
+        const choices = pickRandomUpgrades(counts, null, () => (i + 0.5) / tickets);
+        assert.equal(new Set(choices).size, 3);
+        const key = choices[0].key;
+        draws[key] = (draws[key] || 0) + 1;
+    }
+    for (const { key } of pool) assert.equal(draws[key], counts[key] ? 2 : 1);
+});
+
+test("다시 뽑기는 방금 해금한 카드까지 교체하고 다음 레벨에도 사용 횟수가 복구되지 않는다", () => {
+    const counts = { damage: 3 };
+    const skills = build(counts);
+    const first = pickRandomUpgrades(counts, "damage", () => 0);
+    const next = skills.reroll(first, () => 0);
+    assert.equal(new Set([...first, ...next]).size, 6);
+    assert.deepEqual(counts, { damage: 3 });
+    assert.equal(skills.reroll(next), null);
+    assert.ok(acquireUpgrade(skills.player, find("mastery")));
+    const later = pickRandomUpgrades(counts);
+    assert.equal(skills.canReroll(later), false);
+    assert.equal(skills.reroll(later), null);
+    assert.equal(build({}).canReroll(later), true);
+});
+
+test("다른 후보가 부족하면 가능한 만큼 교체하고 바꿀 수 없으면 횟수를 보존한다", () => {
+    const counts = Object.fromEntries(UPGRADE_DATA.map(up => [up.key, maxLevel(up)]));
+    Object.assign(counts, { critical: 2, frenzy: 2, instant: 2, bounce: 3 });
+    const skills = build(counts);
+    const first = pickRandomUpgrades(counts);
+    assert.equal(skills.reroll(first), null);
+    assert.equal(skills.rerollUsed, false);
+    counts.bounce = 2;
+    const next = skills.reroll(first);
+    assert.equal(new Set(next).size, 3);
+    assert.ok(next.includes(find("bounce")));
+    assert.equal(next.filter(up => first.includes(up)).length, 2);
+});
+
 test("전투 숙련은 3회까지 선택할 수 있고 상위 스킬을 해금하지 않는다", () => {
     const up = find("mastery");
     const player = { m_upgradeCounts: {} };

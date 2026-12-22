@@ -16,7 +16,7 @@ export default class ForestAmbience {
         this.nextCall = 0;
         this.loops = ["wind", "crickets", "hum"];
         this.sounds = {};
-        for (const name of [...this.loops, "birds", "alert"]) {
+        for (const name of [...this.loops, "birds"]) {
             const loop = this.loops.includes(name);
             const sound = scene.sound.add("forest-" + name, { loop, volume: 0 });
             this.sounds[name] = sound;

@@ -66,7 +66,7 @@ function drawIcon(g, x, y, key, color) {
     });
 }
 
-export function showSkillMenu(scene, level, choices, select) {
+export function showSkillMenu(scene, level, choices, select, reroll) {
     const { cx, label, fixed, ui } = overlay(scene);
     const counts = scene.m_player.m_upgradeCounts;
     const owned = branches(counts);
@@ -80,7 +80,16 @@ export function showSkillMenu(scene, level, choices, select) {
     // 전투 중 연속 클릭이 들어와도 카드 자체로는 스킬을 적용하지 않는다.
     let selected;
     const cards = [];
-    const confirm = label(cx, 688, "스킬을 먼저 선택하세요", 18, SILVER)
+    const rerollText = reroll ? "다시 뽑기  ·  전투당 1회"
+        : scene.m_player.skills?.rerollUsed ? "다시 뽑기  ·  사용 완료" : "다시 뽑을 후보 없음";
+    const rerollButton = label(cx - 204, 688, rerollText, 16, reroll ? "#b9e4ff" : "#83929e")
+        .setFixedSize(212, 48).setPadding(0, 14, 0, 0).setBackgroundColor(reroll ? "#254762" : "#162532");
+    if (reroll) {
+        bind(rerollButton, reroll)
+            .on("pointerover", () => rerollButton.setBackgroundColor("#356386"))
+            .on("pointerout", () => rerollButton.setBackgroundColor("#254762"));
+    }
+    const confirm = label(cx + 114, 688, "스킬을 먼저 선택하세요", 18, SILVER)
         .setFixedSize(392, 48).setPadding(0, 12, 0, 0).setBackgroundColor("#203342");
     const apply = () => {
         if (selected) select(selected);

@@ -13,6 +13,7 @@ import { shouldCollideWithObstacle } from "../units/Movement";
 import { spawnEnemy, spawnBoss } from "../utils/enemyManager";
 import { bindMouseInput } from "../utils/mouseManager";
 import BossHud from "../effects/BossHud";
+import BossAlert from "../effects/BossAlert";
 import EscapeZone from "./EscapeZone";
 import EscapeMarker from "../effects/EscapeMarker";
 import { showRunResult } from "../effects/RunResult";
@@ -27,6 +28,7 @@ import {SHOP_DATA} from "../shop/ShopData";
 import SupplyDrops from "../items/SupplyDrops";
 import { itemIcon } from "../items/ItemIcon.js";
 import SmokeFields from "../effects/SmokeFields";
+import Decoy from "../effects/Decoy";
 import ArtillerySupport from "../effects/ArtillerySupport";
 import GunshipSupport from "../effects/GunshipSupport";
 import { SMOKE_MS, SMOKE_RADIUS } from "../items/Smoke.js";
@@ -104,6 +106,7 @@ export class PlayingScene extends Scene {
         this.nightLighting = createNightLighting(this, this.m_player, this.village.lamps);
         this.supplies = new SupplyDrops(this);
         this.smoke = new SmokeFields(this);
+        this.decoy = new Decoy(this);
         this.artillery = new ArtillerySupport(this);
         this.gunship = new GunshipSupport(this);
         this.skillEffects = new SkillEffects(this);
@@ -122,6 +125,7 @@ export class PlayingScene extends Scene {
         this.m_enemies = this.physics.add.group();
         this.spawnEnemy = type => spawnEnemy(this, type);
         this.bosses = new Map();
+        this.bossAlert = new BossAlert(this);
         this.sinceRocketAimMs = Infinity;
         this.escapeZone = null;
         this.escapeMarker = null;
@@ -349,6 +353,7 @@ export class PlayingScene extends Scene {
         this.artillery.update(pointer, delta);
         this.gunship.update(delta);
         this.smoke.update(delta);
+        this.decoy.update(delta);
         this.skillEffects.update(delta);
         this.trackMarks.update(this.m_player, delta);
         drawTracers(this.tracers, this.m_bullets.getChildren());
@@ -548,10 +553,17 @@ export class PlayingScene extends Scene {
             return btn;
         };
 
-        label(-360, 332, "연막", 17, "#ffda83");
-        label(-304, 332, `사용 위치에 ${SMOKE_MS / 1000}초간 유지  ·  반경 ${SMOKE_RADIUS}px`, 14, "#abbfc9");
+        let y = 96;
         SHOP_DATA.forEach((item, i) => {
-            const y = 150 + i * 48 + (item.smoke ? 38 : 0);
+            const support = item.targeted && !SHOP_DATA[i - 1]?.targeted;
+            const smoke = item.smoke && !SHOP_DATA[i - 1]?.smoke;
+            if (support || smoke) {
+                label(-360, y + 48, support ? "전술 지원" : "연막탄", 17, "#ffda83");
+                label(-267, y + 48, support ? "좌클릭으로 위치 확정  ·  우클릭 또는 ESC로 취소"
+                    : `사용 위치에 ${SMOKE_MS / 1000}초간 유지  ·  반경 ${SMOKE_RADIUS}px`, 14, "#abbfc9");
+                y += 42;
+            }
+            y += 54;
             panel.fillStyle(item.key === "gunship" ? 0x382e20 : 0x152631).fillRect(cx - 366, y - 23, 490, 46);
             const icon = this.add.image(cx - 340, y, itemIcon(this, item))
                 .setScrollFactor(0).setDepth(201);
@@ -559,7 +571,7 @@ export class PlayingScene extends Scene {
             label(-309, y, item.name, 17, item.color ?? "#f0e9d1");
             label(-178, y, item.description, 14, "#c2d2dd");
             label(110, y, `$${item.price}`, 17, "#ffda83", 1);
-            const use = button(185, y, item.targeted ? "범위 지정" : "즉시 사용", 104, () => {
+            const use = button(185, y, item.targeted ? "위치 지정" : "즉시 사용", 104, () => {
                 if (player.m_money < item.price) return;
                 if (item.targeted) {
                     if (item.key === "gunship" && this.gunship.active) {
@@ -615,9 +627,9 @@ export class PlayingScene extends Scene {
         if (!this.m_isPaused) this._nextUpgrade();
     }
 
-    _nextUpgrade() {
+    _nextUpgrade(choices) {
         const player = this.m_player;
-        const choices = this.pendingLevels
+        choices ??= this.pendingLevels
             ? pickRandomUpgrades(player.m_upgradeCounts, player.unlocked, Math.random, player.vehicle.loadout) : [];
         if (!choices.length) {
             // 모두 만렙이어도 레벨 보상은 유지하고 빈 선택 창은 띄우지 않는다.
@@ -628,11 +640,15 @@ export class PlayingScene extends Scene {
         if (!this.m_isPaused) this._enterPause("levelup");
         this._hidePauseUI();
         const level = player.m_level - this.pendingLevels + 1;
+        const reroll = () => {
+            const next = player.skills.reroll(choices);
+            if (next) this._nextUpgrade(next);
+        };
         this.m_pauseUI = showSkillMenu(this, level, choices, up => {
             if (!acquireUpgrade(player, up)) return;
             this.pendingLevels--;
             this._nextUpgrade();
-        });
+        }, player.skills.canReroll(choices) ? reroll : null);
     }
 
     _updateLevelText() {

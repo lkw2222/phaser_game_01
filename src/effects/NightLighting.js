@@ -141,10 +141,10 @@ export function createNightLighting(scene, player, lamps) {
 
     const blasts = new Set();
     let dirty = true;
-    function illuminateBlast(x, y, scale = 1, holdMs = 160) {
+    function illuminateBlast(x, y, scale = 1, holdMs = 160, warmth = 1) {
         if (!scene.dayNight.blast) return;
         // Store the impact position, even when the target keeps moving or dies.
-        const blast = { x, y, radius: BLAST_RADIUS * scale, intensity: 1 };
+        const blast = { x, y, radius: BLAST_RADIUS * scale, intensity: 1, warmth };
         blasts.add(blast);
         dirty = true;
         scene.tweens.add({
@@ -230,7 +230,7 @@ export function createNightLighting(scene, player, lamps) {
             lightShaft(ctx, lamp.x - left, lamp.y - top, lamp.bulbY - top);
         }
         for (const blast of blasts) {
-            ctx.globalAlpha = blast.intensity * light.blast;
+            ctx.globalAlpha = blast.intensity * light.blast * blast.warmth;
             drawFire(ctx, blast.x - left, blast.y - top, blast.radius);
         }
         ctx.globalAlpha = 1;

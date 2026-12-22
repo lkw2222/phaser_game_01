@@ -17,6 +17,7 @@ export default class ExploderZombie extends Zombie {
     }
 
     updateBehavior(player, delta) {
+        if (this.smoke.control) this.fuse = null;
         if (this.fuse === null) super.updateBehavior(player, delta);
         else {
             this.fuse -= delta;

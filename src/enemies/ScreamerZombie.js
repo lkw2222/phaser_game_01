@@ -18,6 +18,11 @@ export default class ScreamerZombie extends Zombie {
     updateBehavior(player, delta) {
         const { stats } = this;
         this.screamCooldown = Math.max(0, this.screamCooldown - delta);
+        if (this.screamRemaining && this.smoke.control) {
+            this.screamRemaining = 0;
+            this.rings.clear();
+            this.screamCooldown = stats.screamIntervalMs;
+        }
         if (!this.screamRemaining) {
             if (this.smoke.control || this.screamCooldown || this.stunRemainingMs || !this.canSummon()
                 || Phaser.Math.Distance.BetweenPoints(this, player) > stats.screamRange) {

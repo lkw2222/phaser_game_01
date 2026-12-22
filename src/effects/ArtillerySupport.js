@@ -1,5 +1,8 @@
 import { damageArea, FALL_MS, planStrikes, TARGET_RADIUS, Volley } from "../items/Artillery.js";
 import { artilleryImpact } from "./CombatEffects";
+import { canPlaceDecoy } from "../items/Decoy.js";
+import { stripCenter } from "../items/Napalm.js";
+import { NapalmStrike, drawStrip } from "./NapalmStrike.js";
 
 const GOLD = 0xffd982;
 const RED = 0xff6745;
@@ -43,10 +46,26 @@ function drawFall(g, { x, y }, remaining) {
     g.fillStyle(0xfff6cf).fillCircle(sx, sy, 5);
 }
 
+function drawDecoyTarget(g, { x, y }, valid) {
+    const color = valid ? 0xff8391 : 0xff3620;
+    g.fillStyle(0x120d21, 0.55).fillCircle(x, y, 25);
+    g.lineStyle(2, color).strokeCircle(x, y, 25);
+    if (!valid) {
+        g.lineBetween(x - 9, y - 9, x + 9, y + 9).lineBetween(x + 9, y - 9, x - 9, y + 9);
+        return;
+    }
+    g.lineBetween(x, y - 4, x, y + 10).lineBetween(x - 6, y + 10, x + 6, y + 10);
+    g.fillStyle(0xfff4e6).fillCircle(x, y - 4, 3);
+    for (const angle of [0, Math.PI]) {
+        for (const r of [9, 15]) g.beginPath().arc(x, y - 4, r, angle - 0.7, angle + 0.7).strokePath();
+    }
+}
+
 export default class ArtillerySupport {
     constructor(scene) {
         this.scene = scene;
         this.volleys = [];
+        this.strikes = [];
         this.sounds = new Set();
         this.overlay = scene.add.graphics().setDepth(32);
         const { width, height } = scene.cameras.main;
@@ -64,12 +83,13 @@ export default class ArtillerySupport {
     aim(confirm, item) {
         this.scene.m_player.releaseMouseButtons();
         this.confirm = confirm;
-        this.radius = item.targetRadius || TARGET_RADIUS;
+        this.item = item;
         this.hint.setText(`${item.name}    ·    좌클릭  확정    |    우클릭 / ESC  취소`).setVisible(true);
     }
 
     cancel() {
         this.confirm = null;
+        this.item = null;
         this.hint.setVisible(false);
         this.overlay.clear();
     }
@@ -78,14 +98,25 @@ export default class ArtillerySupport {
         if (pointer.button === 2) return this.cancel();
         if (pointer.button !== 0) return;
         pointer.updateWorldPoint(this.scene.cameras.main);
+        const point = { x: pointer.worldX, y: pointer.worldY };
+        if (this.item.key === "decoy" && !canPlaceDecoy(this.scene, point)) {
+            this.hint.setText("유인기    ·    장애물과 맵 경계에서 떨어진 곳을 선택하세요    |    ESC  취소");
+            return;
+        }
         const confirm = this.confirm;
         this.cancel();
-        confirm({ x: pointer.worldX, y: pointer.worldY });
+        confirm(point);
     }
 
     start(point) {
         const plan = planStrikes(point, this.scene.physics.world.bounds);
         this.volleys.push(new Volley(plan));
+    }
+
+    startNapalm(point) {
+        const center = stripCenter(point, this.scene.physics.world.bounds);
+        this.strikes.push(new NapalmStrike(this.scene, center));
+        this.sound("jet-pass", center, 0.82, 1);
     }
 
     sound(key, point, volume, rate) {
@@ -101,6 +132,13 @@ export default class ArtillerySupport {
     }
 
     update(pointer, delta) {
+        for (let i = this.strikes.length - 1; i >= 0; i--) {
+            const strike = this.strikes[i];
+            if (strike.update(delta)) {
+                strike.destroy();
+                this.strikes.splice(i, 1);
+            }
+        }
         if (!this.aiming && !this.volleys.length) return;
         const scene = this.scene;
         const g = this.overlay.clear();
@@ -125,7 +163,10 @@ export default class ArtillerySupport {
             if (volley.falling) drawFall(g, volley.points[volley.index], volley.remaining);
         }
         if (this.aiming) {
-            drawTarget(g, { x: pointer.worldX, y: pointer.worldY }, true, this.radius);
+            const point = { x: pointer.worldX, y: pointer.worldY };
+            if (this.item.key === "napalm") drawStrip(g, stripCenter(point, scene.physics.world.bounds), true);
+            else if (this.item.key === "decoy") drawDecoyTarget(g, point, canPlaceDecoy(scene, point));
+            else drawTarget(g, point, true, this.item.targetRadius);
         } else if (this.volleys.length) {
             const current = this.volleys[0];
             this.hint.setText(`포격 진행 중   ${current.index} / ${current.points.length}`).setVisible(true);
@@ -148,6 +189,8 @@ export default class ArtillerySupport {
         this.scene.cameras.main?.shakeEffect.reset();
         this.confirm = null;
         this.volleys.length = 0;
+        for (const strike of this.strikes) strike.destroy();
+        this.strikes.length = 0;
         for (const sound of this.sounds) sound.destroy();
         this.sounds.clear();
     }

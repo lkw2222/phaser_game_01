@@ -11,9 +11,10 @@ export function pickEnemy(weights, roll = Math.random()) {
 }
 
 export default class WaveManager {
-    constructor({ waves = WAVES, bosses = BOSSES } = {}) {
+    constructor({ waves = WAVES, bosses = BOSSES, bossWarningMs = 0 } = {}) {
         this.schedule = waves;
         this.bosses = bosses;
+        this.bossWarningMs = bossWarningMs;
         this.speed = 1;
         this.nextBoss = 0;
         this.seek(0);
@@ -21,6 +22,13 @@ export default class WaveManager {
 
     get current() {
         return this.schedule[this.index];
+    }
+
+    get upcomingBoss() {
+        const next = this.bosses[this.nextBoss];
+        if (!next || !this.bossWarningMs) return null;
+        const remaining = next.atMs - this.elapsedMs;
+        return remaining > 0 && remaining <= this.bossWarningMs ? next : null;
     }
 
     // 개발용 시간 이동은 이미 지나간 생성 횟수를 소급하지 않는다.

@@ -1,16 +1,16 @@
 import SelectionScene from "./SelectionScene";
 import { WEAPON_DATA } from "../weapons/Weapon";
 import { VEHICLES } from "../units/Vehicles";
-import { stageById } from "../stages/StageData";
+import { STAGES } from "../stages/StageData";
 
 export class VehicleSelectScene extends SelectionScene {
     constructor() {
         super("VehicleSelectScene");
     }
 
-    create({ stageId }) {
+    create() {
         this.prepareMenu();
-        const stage = stageById(stageId);
+        const stage = STAGES[0];
         const preview = this.add.image(0, 0, "patton-deploy").setOrigin(0).setScale(2);
         const cx = this.cameras.main.centerX;
         this.showTitle();
@@ -26,14 +26,8 @@ export class VehicleSelectScene extends SelectionScene {
             });
         }
 
-        this.label(cx, 143, stage.name, 21, "#ffda8c").setShadow(0, 2, "#06111e", 3);
-        const back = () => this.openScene("StageSelectScene", { stageId: stage.id });
-        const link = this.label(cx, 708, "‹  스테이지 선택으로 돌아가기   [Esc]", 17, "#b6ced9")
-            .setPadding(14, 10).setInteractive({ useHandCursor: true });
-        link.on("pointerover", () => link.setColor("#ffd37c"));
-        link.on("pointerout", () => link.setColor("#b6ced9"));
-        link.on("pointerdown", pointer => { if (pointer.button === 0) back(); });
-        this.input.keyboard.on("keydown-ESC", back);
+        this.label(cx, 143, "STAGE 01   ·   " + stage.name, 21, "#ffda8c").setShadow(0, 2, "#06111e", 3);
+        this.label(cx, 708, "←   →    전차 선택          Enter    출격", 17, "#b6ced9");
         this.showChoices(VEHICLES, 0, { top: 474, cardWidth: 394, cardHeight: 184, action: "출격" },
             vehicle => this.openScene("PlayingScene", { stageId: stage.id, vehicle }),
             vehicle => preview.setTexture(vehicle.id + "-deploy"));

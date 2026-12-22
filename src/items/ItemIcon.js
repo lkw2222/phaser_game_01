@@ -48,11 +48,7 @@ function supplyIcon(scene, { key: type, color }) {
 // 색이 비슷한 연막도 작은 슬롯에서 문양으로 구분한다.
 const symbols = {
     veil:    ["0000000","0111110","0000000","1111111","0000000","0111110","0000000"],
-    confuse: ["0111110","1100011","0000011","0001110","0001000","0000000","0001000"],
-    frost:   ["1001001","0101010","0011100","1111111","0011100","0101010","1001001"],
-    poison:  ["0111110","1111111","1001001","1001001","1111111","0111110","0101010"],
-    fire:    ["0001000","0001100","0101110","0111010","1110111","1100011","0110110"],
-    lure:    ["0011100","0100010","1000001","1001001","1000001","0100010","0011100"]
+    fire:    ["0001000","0001100","0101110","0111010","1110111","1100011","0110110"]
 };
 
 export function itemIcon(scene, item) {
@@ -71,6 +67,39 @@ export function itemIcon(scene, item) {
     };
     rect(0, 0, 32, 32, glow);
     const ink = "#09141d";
+    if (item.key === "decoy") {
+        rect(9, 16, 14, 10, ink);
+        rect(10, 17, 12, 2, "#ced6ce");
+        rect(11, 21, 4, 3, color);
+        rect(17, 21, 4, 1, "#97aca8");
+        rect(17, 23, 4, 1, "#97aca8");
+        rect(15, 10, 2, 7, ink);
+        rect(14, 9, 4, 4, "#fff1d9");
+        for (const side of [-1, 1]) {
+            for (const radius of [6, 10]) {
+                for (let i = -radius + 3; i <= radius - 3; i++) {
+                    const dx = Math.round(Math.sqrt(radius * radius - i * i));
+                    rect(15 + dx * side, 11 + i, 2, 1, color);
+                }
+            }
+        }
+        texture.refresh();
+        return item.key;
+    }
+    if (item.key === "napalm") {
+        rect(4, 21, 24, 4, ink);
+        rect(5, 22, 22, 2, color);
+        for (const [x, height] of [[9, 10], [16, 16], [23, 9]]) {
+            for (let i = 0; i < height; i++) {
+                const r = Math.floor(4 * Math.sin((1 - i / height) * 2.6));
+                const dx = Math.round(1.5 * Math.sin(i * 0.6));
+                rect(x - r + dx, 20 - i, 1 + 2 * r, 1, i < height * 0.6 ? "#ff9227" : "#ff4726");
+                if (i < height * 0.55) rect(x - 1 + dx, 20 - i, 3, 1, "#fff3a3");
+            }
+        }
+        texture.refresh();
+        return item.key;
+    }
     if (item.key === "gunship") {
         rect(13, 5, 6, 22, ink);
         rect(4, 11, 24, 7, ink);

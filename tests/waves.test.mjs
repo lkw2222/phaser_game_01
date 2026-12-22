@@ -4,6 +4,30 @@ import WaveManager, { pickEnemy } from "../src/waves/WaveManager.js";
 import { DURATION_MS, WAVES } from "../src/waves/WaveData.js";
 import { stageById } from "../src/stages/StageData.js";
 
+test("마을 보스는 등장 5초 전부터 예고하고 등장한 보스는 시간을 되감아도 다시 예고하지 않는다", () => {
+    const waves = new WaveManager(stageById("village"));
+    for (const boss of waves.bosses) {
+        waves.seek(boss.atMs - 5001);
+        assert.equal(waves.upcomingBoss, null);
+        waves.advance(1, 0);
+        assert.equal(waves.upcomingBoss, boss);
+        waves.seek(boss.atMs - 1);
+        assert.equal(waves.upcomingBoss, boss);
+        waves.advance(1, 0, null, stats => stats === boss);
+        assert.equal(waves.upcomingBoss, null);
+        waves.seek(boss.atMs - 3000);
+        assert.equal(waves.upcomingBoss, null);
+    }
+});
+
+test("숲길은 보스가 나타날 때 경보를 울리므로 사전 경고가 없다", () => {
+    const waves = new WaveManager(stageById("forest"));
+    for (const boss of waves.bosses) {
+        waves.seek(boss.atMs - 1000);
+        assert.equal(waves.upcomingBoss, null);
+    }
+});
+
 test("15분 동안 각 시간대의 생성 주기와 비율을 지킨다", () => {
     assert.equal(DURATION_MS, 900_000);
     assert.deepEqual(WAVES.map(w => w.startMs / 60_000), [0, 2, 4, 5, 7, 9, 10, 14]);

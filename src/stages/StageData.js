@@ -6,7 +6,7 @@ export const STAGES = [
         id: "village", name: "시골 마을", preview: "stage-village",
         description: "논밭 사이로 이어진 마을 도로",
         width: 3072, height: 3072, spawn: { x: 1536, y: 1536 },
-        terrain: "village", waves: WAVES, bosses: BOSSES
+        terrain: "village", waves: WAVES, bosses: BOSSES, bossWarningMs: 5000
     },
     {
         id: "forest", name: "침묵의 송신소", preview: "stage-forest",

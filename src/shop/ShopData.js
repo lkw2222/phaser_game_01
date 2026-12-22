@@ -2,6 +2,8 @@ import { AMMO_ITEM, HP_ITEM } from "../items/Supplies.js";
 import { SMOKE_ITEMS } from "../items/Smoke.js";
 import { ARTILLERY_ITEM } from "../items/Artillery.js";
 import { GUNSHIP_ITEM } from "../items/Gunship.js";
+import { DECOY_ITEM } from "../items/Decoy.js";
+import { NAPALM_ITEM } from "../items/Napalm.js";
 
 /**
  * 상점 아이템 정의.
@@ -13,7 +15,9 @@ import { GUNSHIP_ITEM } from "../items/Gunship.js";
 export const SHOP_DATA = [
     AMMO_ITEM,
     HP_ITEM,
+    DECOY_ITEM,
     ARTILLERY_ITEM,
+    NAPALM_ITEM,
     GUNSHIP_ITEM,
     ...SMOKE_ITEMS
 ];

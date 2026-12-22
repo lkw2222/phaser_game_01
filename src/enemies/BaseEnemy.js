@@ -1,7 +1,7 @@
 import { worldDepth } from "../scenes/Village";
 import DamageText from "../effects/DamageText";
 import RewardText from "../effects/RewardText";
-import { SmokeStatus } from "../items/Smoke";
+import { SLOW_PERCENT, SmokeStatus } from "../items/Smoke";
 
 const MOVE_INTERVAL_MS = 100;
 const HIT_FLASH_MS = 80;
@@ -47,7 +47,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
 
     update(time, delta) {
         if (!this.body || this.scene.m_isGameOver || this.scene.m_isPaused) return;
-        if (this.m_canHit && (this.scene.smoke.fields.length || this.inSmoke)) {
+        if (this.m_canHit && (this.scene.smoke.fields.length || this.scene.decoy.active || this.hasFieldEffect)) {
             this.updateSmoke(delta);
         }
         if (this.m_hp <= 0) {
@@ -82,8 +82,8 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         const previous = status.control;
         const wasSlowed = status.slowed;
         const fields = this.scene.smoke.fields;
-        const damage = status.update(fields, this, delta);
-        this.inSmoke = fields.length > 0 || status.burnMs > 0;
+        const damage = status.update(fields, this, delta, this.scene.decoy.targetFor(this));
+        this.hasFieldEffect = !!status.control || status.slowed;
         if (damage) this.hit({ m_isSmoke: true }, damage);
         if (previous !== status.control || wasSlowed !== status.slowed) {
             this.body.stop();
@@ -99,14 +99,14 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         const field = this.smoke.control;
         if (field) {
             if (this.stunRemainingMs) return;
-            if (field.type === "confuse") {
+            if (field.type === "veil") {
                 this.smoke.wanderMs -= delta;
                 if (this.smoke.wanderMs <= 0 || this.body.velocity.lengthSq() === 0) {
                     this.smoke.wanderMs = Phaser.Math.Between(550, 1050);
                     this.body.velocity.setToPolar(Math.random() * Math.PI * 2, this.moveSpeed);
                     this.body.setCollideWorldBounds(true);
                 }
-            } else if (field.type === "lure" && moveDue) {
+            } else if (field.type === "decoy" && moveDue) {
                 if (Phaser.Math.Distance.BetweenPoints(this, field) > 8) this.moveTowards(field);
                 else this.body.stop();
             }
@@ -127,7 +127,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
     }
 
     get moveSpeed() {
-        return this.stats.speed * (this.smoke.slowed ? 0.4 : 1);
+        return this.stats.speed * (this.smoke.slowed ? 1 - SLOW_PERCENT / 100 : 1);
     }
 
     canAttack(player) {
@@ -197,7 +197,7 @@ export default class BaseEnemy extends Phaser.Physics.Arcade.Sprite {
         this.m_hp = Math.max(0, this.m_hp - damage);
         if (!source.m_isSmoke || this.visible) {
             const text = new DamageText(this.scene, this.x, this.y - this.height / 2 - 2, damage);
-            if (source.m_isSmoke) text.setColor(this.smoke.burnMs ? "#ffaf64" : "#bcff78");
+            if (source.m_isSmoke) text.setColor("#fff3bd");
             if (source.fire) text.setColor("#ffb761");
             if (source.critical) text.setColor("#ff6657").setFontSize(23);
             if (source.instant) {
